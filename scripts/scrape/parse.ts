@@ -80,6 +80,14 @@ function parseRow(infoCell: string, promoCell: string): ScrapedRow | null {
   }
 }
 
+/**
+ * 計算回應中的列候選數。與 parseListing 使用相同的 ROW_PATTERN，
+ * 所以去重衛兵可以比較原始列數與已解析列數，偵測官網結構變化導致的列遺失。
+ */
+export function countRowCandidates(html: string): number {
+  return [...html.matchAll(ROW_PATTERN)].length
+}
+
 export function parseListing(html: string): ScrapedRow[] {
   const rows: ScrapedRow[] = []
 

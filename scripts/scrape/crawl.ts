@@ -2,7 +2,7 @@ import type { Kind, ScrapedHotel } from '../../lib/types'
 import { mapWithConcurrency } from '../util/concurrency'
 import { withRetry } from '../util/retry'
 import { CITIES, parseDistricts } from './districts'
-import { parseListing } from './parse'
+import { countRowCandidates, parseListing } from './parse'
 
 const LISTING_URL = 'https://taiwantravel.tad.gov.tw/web_page/Subsidyindustry.jsp'
 const DISTRICT_URL = 'https://taiwantravel.tad.gov.tw/web_script/getCode.jsp'
@@ -37,6 +37,34 @@ export class TruncatedResultError extends Error {
       `查詢 ${query.city} ${query.town} (${query.kind}) 回傳 ${count} 筆，已達官網上限 ${RESULT_LIMIT}，資料仍被截斷`,
     )
     this.name = 'TruncatedResultError'
+  }
+}
+
+/**
+ * 某個縣市的行政區查詢回傳空清單，代表查詢失敗、回應格式不對、或是臨時錯誤。
+ * 完全跳過一個縣市意味著整個爬取結果不完整，但 job 仍會報告成功。
+ */
+export class EmptyDistrictListError extends Error {
+  constructor(readonly city: string) {
+    super(`${city} 的行政區查詢回傳空清單，爬取將無聲地跳過該縣市`)
+    this.name = 'EmptyDistrictListError'
+  }
+}
+
+/**
+ * 官網頁面結構變化導致某些列無法解析。雖然回傳筆數在限制內，
+ * 但實際資料少於官網宣告的筆數，代表資料遺失。
+ */
+export class DroppedRowError extends Error {
+  constructor(
+    readonly query: CrawlQuery,
+    readonly rawCount: number,
+    readonly parsedCount: number,
+  ) {
+    super(
+      `查詢 ${query.city} ${query.town} (${query.kind}) 回傳 ${rawCount} 筆但只解析出 ${parsedCount} 筆，官網頁面結構可能已變化`,
+    )
+    this.name = 'DroppedRowError'
   }
 }
 
@@ -75,10 +103,15 @@ export async function crawlQuery(fetcher: Fetcher, query: CrawlQuery): Promise<S
   })
 
   const html = await fetcher(LISTING_URL, body)
+  const rawCount = countRowCandidates(html)
   const rows = parseListing(html)
 
-  if (rows.length >= RESULT_LIMIT) {
-    throw new TruncatedResultError(query, rows.length)
+  if (rawCount >= RESULT_LIMIT) {
+    throw new TruncatedResultError(query, rawCount)
+  }
+
+  if (rows.length < rawCount) {
+    throw new DroppedRowError(query, rawCount, rows.length)
   }
 
   return rows.map((row) => ({ ...row, city: query.city, town: query.town, kind: query.kind }))
@@ -124,6 +157,12 @@ export async function crawlAll(
     city,
     towns: await fetchDistricts(fetcher, city),
   }))
+
+  for (const { city, towns } of districtsByCity) {
+    if (towns.length === 0) {
+      throw new EmptyDistrictListError(city)
+    }
+  }
 
   const queries: CrawlQuery[] = districtsByCity.flatMap(({ city, towns }) =>
     towns.flatMap((town) => KINDS.map((kind) => ({ city, town, kind }))),

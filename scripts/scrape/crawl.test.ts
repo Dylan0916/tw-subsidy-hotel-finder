@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import { CITIES } from './districts'
-import { RESULT_LIMIT, TruncatedResultError, crawlAll, crawlQuery } from './crawl'
+import {
+  RESULT_LIMIT,
+  TruncatedResultError,
+  EmptyDistrictListError,
+  DroppedRowError,
+  crawlAll,
+  crawlQuery,
+} from './crawl'
 
 const EDGE_CASES = await Bun.file('tests/fixtures/listing-edge-cases.html').text()
 const DISTRICTS_YILAN = await Bun.file('tests/fixtures/districts-yilan.html').text()
@@ -88,6 +95,39 @@ describe('crawlQuery', () => {
 
     expect(result).toEqual([])
   })
+
+  it('should guard truncation on raw row count even if some rows fail to parse', async () => {
+    const rowWithoutName =
+      '<tr><td><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路1號</div></td><td class="fs-7 fw-bold"></td></tr>'
+    const rowWithName =
+      '<tr><td><div class="fw-bold text-dark mb-1 h5">旅宿</div><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路2號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-1234567</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>'
+    const html = `<table><tbody>${rowWithName.repeat(RESULT_LIMIT - 1)}${rowWithoutName}</tbody></table>`
+    const fetcher = async () => html
+
+    const promise = crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'hotel' })
+
+    await expect(promise).rejects.toBeInstanceOf(TruncatedResultError)
+  })
+
+  it('should throw DroppedRowError when parsed count is less than raw count', async () => {
+    const rowWithoutName =
+      '<tr><td><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路1號</div></td><td class="fs-7 fw-bold"></td></tr>'
+    const rowWithName =
+      '<tr><td><div class="fw-bold text-dark mb-1 h5">旅宿</div><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路2號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-1234567</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>'
+    const html = `<table><tbody>${rowWithName.repeat(5)}${rowWithoutName}</tbody></table>`
+    const fetcher = async () => html
+
+    try {
+      await crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'hotel' })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(DroppedRowError)
+      const dropped = error as DroppedRowError
+      expect(dropped.rawCount).toBe(6)
+      expect(dropped.parsedCount).toBe(5)
+      expect(dropped.query.city).toBe('臺南市')
+    }
+  })
 })
 
 describe('crawlAll', () => {
@@ -159,5 +199,40 @@ describe('crawlAll', () => {
     const promise = crawlAll(fetcher, { concurrency: 2 })
 
     await expect(promise).rejects.toBeInstanceOf(TruncatedResultError)
+  })
+
+  it('should throw EmptyDistrictListError when all district lookups return empty', async () => {
+    const fetcher = async (url: string) => {
+      if (url.includes('getCode')) {
+        return ''
+      }
+      return '<table><tbody></tbody></table>'
+    }
+
+    const promise = crawlAll(fetcher, { concurrency: 4 })
+
+    await expect(promise).rejects.toBeInstanceOf(EmptyDistrictListError)
+  })
+
+  it('should include the offending city in the EmptyDistrictListError', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        const city = body.get('selvalue1') || ''
+        if (city === '基隆市') {
+          return ''
+        }
+        return '<script>o.value = "礁溪鄉";</script>'
+      }
+      return '<table><tbody></tbody></table>'
+    }
+
+    try {
+      await crawlAll(fetcher, { concurrency: 4 })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(EmptyDistrictListError)
+      const empty = error as EmptyDistrictListError
+      expect(empty.city).toBe('基隆市')
+    }
   })
 })

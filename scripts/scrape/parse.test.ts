@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { decodeEntities, parseListing } from './parse'
+import { countRowCandidates, decodeEntities, parseListing } from './parse'
 
 const EDGE_CASES = await Bun.file('tests/fixtures/listing-edge-cases.html').text()
 const JIAOXI = await Bun.file('tests/fixtures/listing-yilan-jiaoxi.html').text()
@@ -121,5 +121,22 @@ describe('parseListing', () => {
     expect(result).toHaveLength(1)
     expect(result[0]?.addressFromOfficial).toBe('宜蘭市北門路5號')
     expect(result[0]?.tel).toEqual(['03-8765432', '0987-654321'])
+  })
+})
+
+describe('countRowCandidates', () => {
+  it('should count rows the parser drops due to missing or empty name', () => {
+    const rowWithName =
+      '<tr><td><div class="fw-bold text-dark mb-1 h5">旅宿</div><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路1號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-1234567</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>'
+    const rowWithoutName =
+      '<tr><td><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路2號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-9876543</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>'
+    const html = `<table><tbody>${rowWithName}${rowWithoutName}${rowWithName}</tbody></table>`
+
+    const candidates = countRowCandidates(html)
+    const parsed = parseListing(html)
+
+    expect(candidates).toBe(3)
+    expect(parsed).toHaveLength(2)
+    expect(candidates).toBeGreaterThan(parsed.length)
   })
 })
