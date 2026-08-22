@@ -3341,7 +3341,12 @@ describe('buildCoverTerms', () => {
   })
 
   it('should never emit a term whose candidate hit count reaches the limit', () => {
-    const names = Array.from({ length: 200 }, (_, index) => `海景民宿${index}`)
+    // 索引補零到三位，讓每個名稱都有一個只命中自己的三字子字串，
+    // 這樣貪心選擇一定找得到夠窄的詞，不會落到整名 fallback。
+    const names = Array.from(
+      { length: 200 },
+      (_, index) => `海景民宿${String(index).padStart(3, '0')}`,
+    )
 
     const terms = buildCoverTerms(names)
     const overBroad = terms.filter(
@@ -3524,7 +3529,10 @@ export function buildCoverTerms(
     candidates.delete(term)
   }
 
-  // 沒有任何夠窄子字串可用的名稱，直接用名稱本身查詢
+  // 沒有任何夠窄子字串可用的名稱，直接用名稱本身查詢。
+  // 注意這個 fallback 產出的詞本身可能仍然太寬（例如某個名稱剛好是其他上百個
+  // 名稱的前綴），此時該子查詢會被截斷守門員擋下並讓 job 失敗，而不是靜靜少資料。
+  // 這是刻意選擇的失敗方向：實測 6 個被截斷的行政區都不需要動用 fallback。
   for (const index of uncovered) {
     const name = names[index] ?? ''
 
@@ -3564,6 +3572,10 @@ git commit -m "feat: 加入名稱切分的覆蓋詞計算，突破官網 100 筆
 此步驟的細節由 controller 在 dispatch 時提供，因為它牽涉修改既有且已通過 review 的檔案。
 必須保留的既有行為：`RESULT_LIMIT` 為 100、比較運算子為 `>=`、`CKIND` 對應、
 去重鍵含業別、併發預設 3、delay 位於 fetcher。既有的 15 個 crawl 測試必須全數不修改而通過。
+
+**切分階段的併發必須是 1。** 外層已經有 3 個 worker 在跑，如果每個 worker 切分時
+又開自己的併發池，同時在飛的請求會變成 3 × 3 = 9 個，違反爬取禮節的上限 3。
+切分內部序列化之後，同時在飛的請求總數仍然被外層的 3 限制住。
 
 
 ## 完成後的狀態
