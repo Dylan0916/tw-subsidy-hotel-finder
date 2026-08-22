@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { SiteFooter } from '@/components/SiteFooter'
+import { readMeta } from '@/lib/data/build-time'
 import './globals.css'
 
 export const metadata = {
@@ -7,9 +9,14 @@ export const metadata = {
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
+  const meta = readMeta()
+
   return (
     <html lang="zh-Hant-TW">
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteFooter scrapedAt={meta.scrapedAt} />
+      </body>
     </html>
   )
 }
