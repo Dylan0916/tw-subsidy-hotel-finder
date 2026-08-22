@@ -130,7 +130,7 @@ hasImage: boolean
 
 **`hasParking` 維持現有欄位，不併入 `fac`。** 現有 `hasParking` 取
 `parkingSpaces > 0` 與 `facilities` 關鍵字的聯集，實測 2,302 家。若改用
-`fac` 裡的「停車場」字串會只得到 1,685 家，漏掉 548 家只有 `parkingSpaces > 0`
+`fac` 裡的「停車場」字串會只得到 1,740 家，漏掉 562 家只有 `parkingSpaces > 0`
 的旅宿。前端篩選停車位**必須**讀 `hasParking`，不得改讀設施字串。
 
 ---
