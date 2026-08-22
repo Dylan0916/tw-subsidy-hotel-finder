@@ -14,13 +14,37 @@ import type { Kind, PromoTag } from '../types'
  */
 const KINDS: readonly Kind[] = ['hotel', 'bnb']
 
-/** 多值欄位用逗號分隔。nameQuery 不走這裡，它是自由文字且可能含逗號。 */
+/**
+ * 多值欄位用逗號分隔。nameQuery 不走這裡，它是自由文字且可能含逗號。
+ *
+ * 這個編碼假設每個字面值本身都不含逗號，由呼叫端的封閉字彙（縣市、鄉鎮、
+ * Kind、可篩選設施、promo 標籤）保證成立。將來若新增的可篩選欄位其值域
+ * 可能含逗號，這裡的分隔方式必須跟著改，否則單一值會被誤拆成多個。
+ */
 function splitList(raw: string | null): string[] {
   if (raw === null || raw === '') {
     return []
   }
 
   return raw.split(',').filter((value) => value !== '')
+}
+
+/** 非空陣列才寫入，值用逗號分隔；空陣列是預設值，整個參數省略不寫。 */
+function setListParamIfNonEmpty(
+  params: URLSearchParams,
+  key: string,
+  values: readonly string[],
+): void {
+  if (values.length > 0) {
+    params.set(key, values.join(','))
+  }
+}
+
+/** 為 true 才寫入固定值 '1'；false 是預設值，整個參數省略不寫。 */
+function setFlagParamIfTrue(params: URLSearchParams, key: string, active: boolean): void {
+  if (active) {
+    params.set(key, '1')
+  }
 }
 
 function parsePositiveInt(raw: string | null): number | null {
@@ -37,20 +61,17 @@ function parsePositiveInt(raw: string | null): number | null {
   return value
 }
 
+/**
+ * `nameQuery` 若 trim 後為空字串（含純半形空白）視為未設定，不會寫入 `q`
+ * 參數，因此純空白字串不是嚴格 round-trip safe：往返後會變成 `''`。這在
+ * 語意上等同於「沒有搜尋字串」，UI 上使用者感知不到差異。
+ */
 export function filtersToSearchParams(filters: FilterState): URLSearchParams {
   const params = new URLSearchParams()
 
-  if (filters.cities.length > 0) {
-    params.set('city', filters.cities.join(','))
-  }
-
-  if (filters.towns.length > 0) {
-    params.set('town', filters.towns.join(','))
-  }
-
-  if (filters.kinds.length > 0) {
-    params.set('kind', filters.kinds.join(','))
-  }
+  setListParamIfNonEmpty(params, 'city', filters.cities)
+  setListParamIfNonEmpty(params, 'town', filters.towns)
+  setListParamIfNonEmpty(params, 'kind', filters.kinds)
 
   if (filters.priceMin !== null) {
     params.set('pmin', `${filters.priceMin}`)
@@ -60,29 +81,12 @@ export function filtersToSearchParams(filters: FilterState): URLSearchParams {
     params.set('pmax', `${filters.priceMax}`)
   }
 
-  if (filters.facilities.length > 0) {
-    params.set('fac', filters.facilities.join(','))
-  }
-
-  if (filters.requiresParking) {
-    params.set('parking', '1')
-  }
-
-  if (filters.promoTags.length > 0) {
-    params.set('promo', filters.promoTags.join(','))
-  }
-
-  if (filters.promoOnly) {
-    params.set('haspromo', '1')
-  }
-
-  if (filters.offshoreOnly) {
-    params.set('offshore', '1')
-  }
-
-  if (filters.withImageOnly) {
-    params.set('photo', '1')
-  }
+  setListParamIfNonEmpty(params, 'fac', filters.facilities)
+  setFlagParamIfTrue(params, 'parking', filters.requiresParking)
+  setListParamIfNonEmpty(params, 'promo', filters.promoTags)
+  setFlagParamIfTrue(params, 'haspromo', filters.promoOnly)
+  setFlagParamIfTrue(params, 'offshore', filters.offshoreOnly)
+  setFlagParamIfTrue(params, 'photo', filters.withImageOnly)
 
   if (filters.nameQuery.trim() !== '') {
     params.set('q', filters.nameQuery)
