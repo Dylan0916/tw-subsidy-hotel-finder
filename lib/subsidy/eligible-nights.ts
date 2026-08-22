@@ -14,10 +14,10 @@
 export type Programme = 'weekday' | 'birthday'
 
 /** 平日住宿獎助：115/9/1 至 11/30 */
-const WEEKDAY_WINDOW = { start: '2026-09-01', end: '2026-11-30' } as const
+export const WEEKDAY_WINDOW = { start: '2026-09-01', end: '2026-11-30' } as const
 
 /** 生日券獎助：115/9/10 至 12/31 */
-const BIRTHDAY_WINDOW = { start: '2026-09-10', end: '2026-12-31' } as const
+export const BIRTHDAY_WINDOW = { start: '2026-09-10', end: '2026-12-31' } as const
 
 /** 官方公告排除的連假，兩個獎助共用 */
 const EXCLUDED_RANGES: ReadonlyArray<{ start: string; end: string }> = [
@@ -31,7 +31,7 @@ const EXCLUDED_RANGES: ReadonlyArray<{ start: string; end: string }> = [
 const MAX_PAYABLE_NIGHTS = 2
 
 /** 以本地日曆日產生可字典序比較的鍵 */
-function toDateKey(date: Date): string {
+export function toDateKey(date: Date): string {
   const year = String(date.getFullYear()).padStart(4, '0')
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
