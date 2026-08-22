@@ -1,0 +1,104 @@
+/** 業別。以官方活動名單的 CKIND 為準，不使用 open data 的 HotelClasses。 */
+export type Kind = 'hotel' | 'bnb'
+
+/** 官網列表單一列解析結果。此層還不知道自己屬於哪個縣市鄉鎮。 */
+export type ScrapedRow = {
+  name: string
+  /** 官網原始地址，殘缺（無縣市鄉鎮），保留供查證 */
+  addressFromOfficial: string
+  tel: string[]
+  /** 官網加碼優惠原文，已把 br 轉為換行、已解 HTML entity */
+  promoRaw: string
+}
+
+/** 加上查詢條件後的爬取結果 */
+export type ScrapedHotel = ScrapedRow & {
+  city: string
+  town: string
+  kind: Kind
+}
+
+/** 從 open data 抽出的精簡欄位 */
+export type OpenDataHotel = {
+  hotelId: string
+  name: string
+  city: string
+  town: string
+  address: string
+  lat: number | null
+  lng: number | null
+  stars: number
+  priceLow: number | null
+  priceHigh: number | null
+  totalRooms: number | null
+  facilities: string[]
+  images: string[]
+  websiteUrl: string | null
+  reservationUrls: string[]
+  tel: string[]
+  parkingSpaces: number
+}
+
+export type PromoTag =
+  | '官網訂房限定'
+  | '電話訂房限定'
+  | 'LINE訂房'
+  | 'OTA不適用'
+  | '第二晚加碼'
+  | '免費延退'
+  | '業者加碼補助'
+
+/** 縣市詳細檔的單筆資料 */
+export type HotelDetail = {
+  id: string
+  name: string
+  city: string
+  town: string
+  address: string
+  addressFromOfficial: string
+  tel: string[]
+  kind: Kind
+  stars: number
+  lat: number | null
+  lng: number | null
+  priceLow: number | null
+  priceHigh: number | null
+  totalRooms: number | null
+  facilities: string[]
+  images: string[]
+  websiteUrl: string | null
+  reservationUrls: string[]
+  promoRaw: string
+  promoTags: PromoTag[]
+  isOffshore: boolean
+  /** 車位數。open data 的 ParkingSpaces，是判斷有無停車位的主要依據。 */
+  parkingSpaces: number
+  /** join 是否成功。false 代表無經緯度，不上地圖。 */
+  matched: boolean
+}
+
+/** 首次載入的輕量索引 */
+export type IndexEntry = {
+  id: string
+  name: string
+  city: string
+  town: string
+  kind: Kind
+  lat: number | null
+  lng: number | null
+  stars: number
+  priceLow: number | null
+  priceHigh: number | null
+  hasPromo: boolean
+  isOffshore: boolean
+  hasParking: boolean
+}
+
+export type Meta = {
+  scrapedAt: string
+  openDataUpdateTime: string
+  totalHotels: number
+  matchedCount: number
+  unmatchedCount: number
+  cityCounts: Record<string, number>
+}

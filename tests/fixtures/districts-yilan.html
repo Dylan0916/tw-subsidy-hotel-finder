@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8" />
+
+<script language="javascript">
+function returnValue()
+{
+    //alert(parent.form1.TOWN.value);
+    parent.form1.TOWN.length = 0;
+    var o = parent.document.createElement("OPTION");
+    o.value = "";
+    o.text = "請選擇";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "三星鄉";
+    o.text = "三星鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "大同鄉";
+    o.text = "大同鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "五結鄉";
+    o.text = "五結鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "冬山鄉";
+    o.text = "冬山鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "壯圍鄉";
+    o.text = "壯圍鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "宜蘭市";
+    o.text = "宜蘭市";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "南澳鄉";
+    o.text = "南澳鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "員山鄉";
+    o.text = "員山鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "釣魚臺";
+    o.text = "釣魚臺";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "頭城鎮";
+    o.text = "頭城鎮";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "礁溪鄉";
+    o.text = "礁溪鄉";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "羅東鎮";
+    o.text = "羅東鎮";
+    parent.form1.TOWN.add(o);
+	
+    var o = parent.document.createElement("OPTION");
+    o.value = "蘇澳鎮";
+    o.text = "蘇澳鎮";
+    parent.form1.TOWN.add(o);
+	
+	parent.form1.TOWN.disabled = false;
+	
+
+}
+
+</script>
+
+<title></title>
+</head>
+<body onLoad="returnValue()">
+
+</body>
+</html>

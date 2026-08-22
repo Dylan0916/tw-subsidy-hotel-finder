@@ -1,0 +1,62 @@
+{
+  "UpdateTime": "2026-08-21T14:30:00+08:00",
+  "UpdateInterval": "P1D",
+  "Language": "zh-tw",
+  "ProviderID": "A29000000G",
+  "Hotels": [
+    {
+      "HotelID": "Hotel_A10007000H_000001",
+      "HotelName": "長榮鳳凰酒店(礁溪)",
+      "PositionLat": 24.8310015,
+      "PositionLon": 121.7754478,
+      "HotelStars": 0,
+      "PostalAddress": { "City": "宜蘭縣", "Town": "礁溪鄉", "ZipCode": "262", "StreetAddress": "健康路77號" },
+      "Telephones": [{ "Tel": "(03)9109988" }],
+      "Images": [{ "URL": "https://example.invalid/a.jpg" }],
+      "Facilities": [],
+      "ServiceInfo": "無線網路,,,,,自行車友善旅宿",
+      "ParkingSpaces": 120,
+      "WebsiteURL": "https://www.evergreen-hotels.com/",
+      "ReservationURLs": [],
+      "TotalRooms": 229,
+      "LowestPrice": 18260,
+      "CeilingPrice": 40000
+    },
+    {
+      "HotelID": "Hotel_A10008000H_000008",
+      "HotelName": "思源居民宿",
+      "PositionLat": 23.935199,
+      "PositionLon": 120.970365,
+      "HotelStars": 0,
+      "PostalAddress": { "City": "南投縣", "Town": "埔里鎮", "ZipCode": "545", "StreetAddress": "131縣道3.5公里處" },
+      "Telephones": [{ "Tel": "(049)2927101" }],
+      "Images": [],
+      "Facilities": [],
+      "ServiceInfo": "無線網路,,,,,自行車友善旅宿",
+      "ParkingSpaces": 0,
+      "WebsiteURL": "",
+      "ReservationURLs": [],
+      "TotalRooms": 1,
+      "LowestPrice": 2200,
+      "CeilingPrice": 3600
+    },
+    {
+      "HotelID": "Hotel_A63000000H_000123",
+      "HotelName": "晶華酒店",
+      "PositionLat": 25.0540668,
+      "PositionLon": 121.5245789,
+      "HotelStars": 5,
+      "PostalAddress": { "City": "臺北市", "Town": "中山區", "ZipCode": "104", "StreetAddress": "中山北路二段39巷3號" },
+      "Telephones": [{ "Tel": "(02)25238000" }],
+      "Images": [{ "URL": "https://example.invalid/b.jpg" }],
+      "Facilities": [],
+      "ServiceInfo": "無線網路",
+      "ParkingSpaces": 200,
+      "WebsiteURL": "https://www.regenttaipei.com/",
+      "ReservationURLs": [],
+      "TotalRooms": 538,
+      "LowestPrice": 16000,
+      "CeilingPrice": 80000
+    }
+  ]
+}
