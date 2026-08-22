@@ -6,6 +6,11 @@
  *               每人最多兩晚且須連續入住，未連住第 2 晚視為自願放棄。
  * 生日券：上限 1200，每人限使用一晚。
  * 硬上限：同一房同一晚的折抵總額不得超過該晚實際房價。
+ *
+ * 前置條件（本函式不檢查，呼叫端必須負責）：
+ * 1. nights 只能是符合平日資格的晚數（週日至週四，不含國定假日及其連續假期）。
+ * 2. 兩晚必須是連續入住的晚數。
+ * 本函式只做金額計算，沒有日期參數，無法自行驗證上述兩點。
  */
 const WEEKDAY_CAPS_GENERAL: readonly number[] = [800, 1200]
 const WEEKDAY_CAPS_OFFSHORE: readonly number[] = [1000, 1500]
@@ -54,7 +59,7 @@ function buildWeekdayNights(input: SubsidyInput): NightBreakdown[] {
   return nights
 }
 
-/** 生日券限一晚，放在剩餘空間最大的那晚以取得最佳折抵 */
+/** 生日券限一晚，放在剩餘空間最大的那晚以取得最佳折抵；並列時取較早的一晚，總折抵金額不受影響 */
 function applyBirthdayVoucher(nights: NightBreakdown[]): NightBreakdown[] {
   let bestIndex = -1
   let bestValue = 0
