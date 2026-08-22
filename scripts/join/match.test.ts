@@ -239,6 +239,16 @@ describe('joinHotels', () => {
     expect(result[0]!.lat).toBe(25.0540668)
   })
 
+  it('should still match when a single hotel lists the same number in multiple formats', () => {
+    const openData = buildOpenData({ hotelId: 'Hotel_A63000000H_000123', tel: ['(02)25238000', '02-2523-8000'] })
+    const scraped = buildScraped({ name: '未知旅宿', tel: ['0225238000'] })
+
+    const result = joinHotels([scraped], [openData])
+
+    expect(result[0]!.matched).toBe(true)
+    expect(result[0]!.lat).toBe(25.0540668)
+  })
+
   it('should throw DuplicateHotelIdError when two unmatched hotels share the same identity', () => {
     const scraped1 = buildScraped({ name: '重複旅宿', city: '臺北市', town: '中山區', kind: 'hotel', tel: [] })
     const scraped2 = buildScraped({ name: '重複旅宿', city: '臺北市', town: '中山區', kind: 'hotel', tel: [] })

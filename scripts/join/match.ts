@@ -34,15 +34,19 @@ function buildIndexes(openData: readonly OpenDataHotel[]): Indexes {
   const byNameCity = new Map<string, OpenDataHotel>()
   const byPhone = new Map<string, OpenDataHotel>()
 
-  // 第一遍：計算每個電話號碼有幾個旅宿聲稱擁有它
-  const phoneClaimCount = new Map<string, number>()
+  // 第一遍：追蹤每個電話號碼有哪些旅宿聲稱擁有它，計算依據為不同旅宿身分，不以出現次數計
+  const phoneToHotels = new Map<string, Set<string>>()
 
   for (const hotel of openData) {
     for (const tel of hotel.tel) {
       const phone = normalizePhone(tel)
 
       if (phone !== '') {
-        phoneClaimCount.set(phone, (phoneClaimCount.get(phone) ?? 0) + 1)
+        if (!phoneToHotels.has(phone)) {
+          phoneToHotels.set(phone, new Set())
+        }
+
+        phoneToHotels.get(phone)!.add(hotel.hotelId)
       }
     }
   }
@@ -63,8 +67,9 @@ function buildIndexes(openData: readonly OpenDataHotel[]): Indexes {
     for (const tel of hotel.tel) {
       const phone = normalizePhone(tel)
 
-      // 只索引擁有者單一的電話號碼。共享的號碼會被排除，避免誤判為錯誤的旅宿
-      if (phone !== '' && phoneClaimCount.get(phone) === 1 && !byPhone.has(phone)) {
+      // 只索引單一旅宿擁有的電話號碼。共享的號碼會被排除，避免誤判為錯誤的旅宿
+      // （計算對象為不同旅宿身分，同一旅宿列出相同號碼多次者不受影響）
+      if (phone !== '' && phoneToHotels.get(phone)?.size === 1 && !byPhone.has(phone)) {
         byPhone.set(phone, hotel)
       }
     }
