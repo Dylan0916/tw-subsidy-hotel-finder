@@ -4,7 +4,13 @@ export type DateWindow = { readonly start: string; readonly end: string }
 export function formatDate(isoDate: string, includeYear: boolean): string {
   const [year, month, day] = isoDate.split('-')
 
-  if (year === undefined || month === undefined || day === undefined) {
+  if (
+    year === undefined ||
+    month === undefined ||
+    day === undefined ||
+    !Number.isFinite(Number(month)) ||
+    !Number.isFinite(Number(day))
+  ) {
     throw new Error(`日期格式不正確：${isoDate}`)
   }
 
