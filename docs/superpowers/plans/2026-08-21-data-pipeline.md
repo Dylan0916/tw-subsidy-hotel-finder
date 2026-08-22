@@ -142,7 +142,16 @@ done
 
 - [ ] **Step 5: 手寫邊界案例 fixture**
 
-建立 `tests/fixtures/listing-edge-cases.html`。這份刻意涵蓋四種邊界：市話為 `-`、手機為空、優惠欄為空、優惠欄含 emoji 與 `<br>` 與網址。
+建立 `tests/fixtures/listing-edge-cases.html`。這份刻意涵蓋四種邊界，分散在四列：
+
+| 列 | 邊界條件 |
+| --- | --- |
+| 小魚的家民宿 | 市話為 `-`、優惠欄為空 |
+| 新南一二文創商行 | 手機為空、優惠欄為單行純文字 |
+| 小琉球船屋特色民宿 | 優惠欄含網址、`<br>`、HTML entity `&amp;` |
+| 新艾米渡假會館 | 優惠欄含 emoji、兩個 `<br>`（三行） |
+
+每個邊界只需要有一列具備，不需要單一列同時具備全部。Task 5 的測試各自針對對應的那一列。
 
 ```html
 <table>
