@@ -3,6 +3,7 @@ import { mapWithConcurrency } from '../util/concurrency'
 import { withRetry } from '../util/retry'
 import { CITIES, parseDistricts } from './districts'
 import { countRowCandidates, parseListing } from './parse'
+import { buildCoverTerms, findMissingNames } from './subdivide'
 
 const LISTING_URL = 'https://taiwantravel.tad.gov.tw/web_page/Subsidyindustry.jsp'
 const DISTRICT_URL = 'https://taiwantravel.tad.gov.tw/web_script/getCode.jsp'
@@ -13,8 +14,11 @@ export const RESULT_LIMIT = 100
 const KIND_TO_CKIND: Record<Kind, string> = { hotel: '0', bnb: '2' }
 const KINDS: readonly Kind[] = ['hotel', 'bnb']
 
+// TODO: 專案有公開的 repository remote 之後，在這裡補上原始碼網址，讓站方能找到聯絡管道。
+// HTTP header 值必須是 ASCII，中文字元會讓 fetch 在建立 Headers 時直接丟出 TypeError，
+// 因此這裡改用英文描述。
 const USER_AGENT =
-  'tw-accommodation-subsidy-finder/1.0 (非官方國旅補助旅宿查詢站；每日一次；問題請開 GitHub issue)'
+  "tw-accommodation-subsidy-finder/1.0 (unofficial aggregator of the Tourism Administration's published subsidy-hotel participation list; runs once per day; reads public pages only)"
 
 export type Fetcher = (url: string, body: URLSearchParams) => Promise<string>
 
@@ -22,6 +26,8 @@ export type CrawlQuery = {
   city: string
   town: string
   kind: Kind
+  /** 旅宿名稱關鍵字，只在切分被截斷的組合時使用 */
+  term?: string
 }
 
 /**
@@ -32,11 +38,41 @@ export class TruncatedResultError extends Error {
   constructor(
     readonly query: CrawlQuery,
     readonly count: number,
+    readonly names: string[],
   ) {
     super(
       `查詢 ${query.city} ${query.town} (${query.kind}) 回傳 ${count} 筆，已達官網上限 ${RESULT_LIMIT}，資料仍被截斷`,
     )
     this.name = 'TruncatedResultError'
+  }
+}
+
+/**
+ * 名稱切分完成後，被截斷回應裡的某些名稱仍未被任何查詢詞找回來，
+ * 代表「參與者都在 open data registry 裡」這個假設對該區域不成立。
+ */
+export class CoverageGapError extends Error {
+  constructor(
+    readonly query: CrawlQuery,
+    readonly missing: string[],
+  ) {
+    super(
+      `查詢 ${query.city} ${query.town} (${query.kind}) 名稱切分後仍有 ${missing.length} 個名稱找不回來，` +
+        `registry 覆蓋假設對此區域不成立：${missing.join('、')}`,
+    )
+    this.name = 'CoverageGapError'
+  }
+}
+
+/**
+ * 查詢被截斷，但呼叫端沒有提供該行政區的候選名稱，無法進行切分。
+ */
+export class SubdivisionUnavailableError extends Error {
+  constructor(readonly query: CrawlQuery) {
+    super(
+      `查詢 ${query.city} ${query.town} (${query.kind}) 被截斷，但沒有候選名稱可用於切分`,
+    )
+    this.name = 'SubdivisionUnavailableError'
   }
 }
 
@@ -99,7 +135,7 @@ export async function crawlQuery(fetcher: Fetcher, query: CrawlQuery): Promise<S
     CITY: query.city,
     TOWN: query.town,
     CKIND: KIND_TO_CKIND[query.kind],
-    TRA003002: '',
+    TRA003002: query.term ?? '',
   })
 
   const html = await fetcher(LISTING_URL, body)
@@ -107,7 +143,11 @@ export async function crawlQuery(fetcher: Fetcher, query: CrawlQuery): Promise<S
   const rows = parseListing(html)
 
   if (rawCount >= RESULT_LIMIT) {
-    throw new TruncatedResultError(query, rawCount)
+    throw new TruncatedResultError(
+      query,
+      rawCount,
+      rows.map((row) => row.name),
+    )
   }
 
   if (rows.length < rawCount) {
@@ -147,11 +187,87 @@ function dedupe(hotels: readonly ScrapedHotel[]): ScrapedHotel[] {
   })
 }
 
+/**
+ * 切分階段的併發數必須是 1。外層 crawlAll 已經用 `concurrency` 個 worker 平行查詢，
+ * 若切分時每個 worker 又各自開一個併發池，同時在飛的請求會變成 concurrency 的平方，
+ * 違反爬取禮節的上限。切分內部序列化之後，同時在飛的請求總數才會真的被外層上限限制住。
+ */
+const SUBDIVISION_CONCURRENCY = 1
+
+/**
+ * 用旅宿名稱關鍵字把一個被截斷的查詢切成多個子查詢，再 union 起來。
+ * 每個子查詢各自可能再被截斷，但依 subdivide.ts 的性質不會發生，所以這裡不遞迴，
+ * 一旦子查詢又被截斷就視為假設破裂並直接讓錯誤往外傳。
+ */
+async function subdivideTruncatedQuery(
+  fetcher: Fetcher,
+  query: CrawlQuery,
+  truncation: TruncatedResultError,
+  nameUniverse: (city: string, town: string) => readonly string[],
+): Promise<ScrapedHotel[]> {
+  const candidates = nameUniverse(query.city, query.town)
+
+  if (candidates.length === 0) {
+    throw new SubdivisionUnavailableError(query)
+  }
+
+  const terms = buildCoverTerms(candidates)
+
+  const batches = await mapWithConcurrency(terms, SUBDIVISION_CONCURRENCY, (term) =>
+    crawlQuery(fetcher, { ...query, term }),
+  )
+  const found = batches.flat()
+
+  const missing = findMissingNames(
+    truncation.names,
+    found.map((hotel) => hotel.name),
+  )
+
+  if (missing.length > 0) {
+    throw new CoverageGapError(query, missing)
+  }
+
+  return found
+}
+
+/**
+ * 執行一個查詢；若被截斷且有名稱切分能力可用就切分，否則維持既有行為向外拋出。
+ */
+async function crawlQueryWithSubdivision(
+  fetcher: Fetcher,
+  query: CrawlQuery,
+  nameUniverse: ((city: string, town: string) => readonly string[]) | undefined,
+): Promise<ScrapedHotel[]> {
+  try {
+    return await crawlQuery(fetcher, query)
+  } catch (error) {
+    if (!(error instanceof TruncatedResultError)) {
+      throw error
+    }
+
+    // 查詢詞本身就窄，若還被截斷代表「命中數低於上限就不會再爆 100」的假設破了
+    if (query.term !== undefined) {
+      throw error
+    }
+
+    // 呼叫端沒有提供候選名稱，維持既有行為：截斷直接往外傳
+    if (nameUniverse === undefined) {
+      throw error
+    }
+
+    return subdivideTruncatedQuery(fetcher, query, error, nameUniverse)
+  }
+}
+
 export async function crawlAll(
   fetcher: Fetcher,
-  options: { concurrency?: number } = {},
+  options: {
+    concurrency?: number
+    nameUniverse?: (city: string, town: string) => readonly string[]
+  } = {},
 ): Promise<ScrapedHotel[]> {
   const concurrency = options.concurrency ?? 3
+  const { nameUniverse } = options
 
   const districtsByCity = await mapWithConcurrency(CITIES, concurrency, async (city) => ({
     city,
@@ -168,7 +284,9 @@ export async function crawlAll(
     towns.flatMap((town) => KINDS.map((kind) => ({ city, town, kind }))),
   )
 
-  const batches = await mapWithConcurrency(queries, concurrency, (query) => crawlQuery(fetcher, query))
+  const batches = await mapWithConcurrency(queries, concurrency, (query) =>
+    crawlQueryWithSubdivision(fetcher, query, nameUniverse),
+  )
 
   return dedupe(batches.flat())
 }

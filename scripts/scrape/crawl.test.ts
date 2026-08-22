@@ -5,6 +5,8 @@ import {
   TruncatedResultError,
   EmptyDistrictListError,
   DroppedRowError,
+  CoverageGapError,
+  SubdivisionUnavailableError,
   crawlAll,
   crawlQuery,
 } from './crawl'
@@ -12,11 +14,20 @@ import {
 const EDGE_CASES = await Bun.file('tests/fixtures/listing-edge-cases.html').text()
 const DISTRICTS_YILAN = await Bun.file('tests/fixtures/districts-yilan.html').text()
 
-function buildTruncatedHtml(count: number): string {
-  const row = `<tr><td><div class="fw-bold text-dark mb-1 h5">旅宿</div><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路1號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-1234567</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>`
-
-  return `<table><tbody>${row.repeat(count)}</tbody></table>`
+function buildNamedRow(name: string): string {
+  return `<tr><td><div class="fw-bold text-dark mb-1 h5">${name}</div><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路1號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-1234567</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>`
 }
+
+function buildTruncatedHtml(count: number): string {
+  return `<table><tbody>${buildNamedRow('旅宿').repeat(count)}</tbody></table>`
+}
+
+function buildRowsHtml(names: readonly string[]): string {
+  return `<table><tbody>${names.map(buildNamedRow).join('')}</tbody></table>`
+}
+
+const EMPTY_LISTING = '<table><tbody></tbody></table>'
+const SINGLE_DISTRICT_JIAOXI = '<script>o.value = "礁溪鄉";</script>'
 
 describe('crawlQuery', () => {
   it('should attach city, town and kind to every parsed row', async () => {
@@ -43,6 +54,34 @@ describe('crawlQuery', () => {
     expect(sent!.get('TOWN')).toBe('中山區')
     expect(sent!.get('CKIND')).toBe('0')
     expect(sent!.get('TRA003002')).toBe('')
+  })
+
+  it('should send the term as TRA003002 when a name term is supplied', async () => {
+    let sent: URLSearchParams | null = null
+    const fetcher = async (_url: string, body: URLSearchParams) => {
+      sent = body
+      return EDGE_CASES
+    }
+
+    await crawlQuery(fetcher, { city: '宜蘭縣', town: '礁溪鄉', kind: 'bnb', term: '海景' })
+
+    expect(sent!.get('TRA003002')).toBe('海景')
+  })
+
+  it('should record the parsed names of a truncated response on TruncatedResultError', async () => {
+    const names = Array.from({ length: RESULT_LIMIT }, (_, index) => `旅宿${index}`)
+    const fetcher = async () => buildRowsHtml(names)
+
+    try {
+      await crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'bnb' })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(TruncatedResultError)
+      const truncation = error as TruncatedResultError
+      expect(truncation.names).toHaveLength(RESULT_LIMIT)
+      expect(truncation.names[0]).toBe('旅宿0')
+      expect(truncation.names[RESULT_LIMIT - 1]).toBe(`旅宿${RESULT_LIMIT - 1}`)
+    }
   })
 
   it('should map the bnb kind to CKIND 2', async () => {
@@ -233,6 +272,78 @@ describe('crawlAll', () => {
       expect(error).toBeInstanceOf(EmptyDistrictListError)
       const empty = error as EmptyDistrictListError
       expect(empty.city).toBe('基隆市')
+    }
+  })
+})
+
+describe('crawlAll subdivision', () => {
+  it('should subdivide a truncated combination by name and return the union of every term bucket', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '甲') {
+        return buildRowsHtml(['甲店'])
+      }
+
+      if (term === '乙') {
+        return buildRowsHtml(['乙店'])
+      }
+
+      // 未帶查詢詞：模擬官網回傳被截斷的 100 筆，名稱只落在「甲店」與「乙店」兩種
+      return buildRowsHtml([
+        ...Array.from({ length: 50 }, () => '甲店'),
+        ...Array.from({ length: 50 }, () => '乙店'),
+      ])
+    }
+
+    const result = await crawlAll(fetcher, { concurrency: 2, nameUniverse: () => ['甲', '乙'] })
+    const names = new Set(result.map((hotel) => hotel.name))
+
+    // 結果必須是兩個查詢詞桶的 union，而非只有其中一個
+    expect(names.has('甲店')).toBe(true)
+    expect(names.has('乙店')).toBe(true)
+  })
+
+  it('should throw SubdivisionUnavailableError when a truncated district has no candidate names', async () => {
+    const fetcher = async (url: string) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+      return buildTruncatedHtml(RESULT_LIMIT)
+    }
+
+    const promise = crawlAll(fetcher, { concurrency: 2, nameUniverse: () => [] })
+
+    await expect(promise).rejects.toBeInstanceOf(SubdivisionUnavailableError)
+  })
+
+  it('should throw CoverageGapError listing a truncated name that no term bucket re-found', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '') {
+        return buildTruncatedHtml(RESULT_LIMIT)
+      }
+
+      // 切分詞查回來的桶完全沒有命中被截斷回應裡看到的「旅宿」
+      return EMPTY_LISTING
+    }
+
+    try {
+      await crawlAll(fetcher, { concurrency: 2, nameUniverse: () => ['甲'] })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(CoverageGapError)
+      const gap = error as CoverageGapError
+      expect(gap.missing).toContain('旅宿')
     }
   })
 })
