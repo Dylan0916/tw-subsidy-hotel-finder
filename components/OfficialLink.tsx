@@ -14,3 +14,26 @@ export function OfficialLink({ name }: { name: string }) {
     </p>
   )
 }
+
+/**
+ * 到官方查證的連結（精簡版，供清單卡片使用）。可見文字刻意精簡：清單一頁可能有
+ * 上百張卡片（例如花蓮縣 632 家），若每張都放完整版的長句子，會變成螢幕閱讀器
+ * 使用者的連結洪水，也讓每個縣市頁多出可觀的 HTML 重量。
+ *
+ * 用 `aria-label` 帶入旅宿名稱作為無障礙名稱，讓輔助技術使用者仍能在同一頁大量
+ * 「到官網查證」連結裡分辨每一個指向哪一家（WCAG 2.4.4 link purpose）。
+ * `aria-label` 開頭必須逐字保留可見文字「到官網查證」，不能只保留語意，
+ * 否則語音操控使用者說出可見文字時配不到這個連結（WCAG 2.5.3 label in name）。
+ */
+export function CompactOfficialLink({ name }: { name: string }) {
+  return (
+    <a
+      href={OFFICIAL_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`到官網查證「${name}」是否參與活動`}
+    >
+      到官網查證
+    </a>
+  )
+}

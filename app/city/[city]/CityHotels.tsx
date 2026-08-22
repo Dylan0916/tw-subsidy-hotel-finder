@@ -24,9 +24,13 @@ export function CityHotels({ city, hotels }: { city: string; hotels: readonly Ho
       <h1>
         {city}（{hotels.length.toLocaleString('zh-TW')} 家）
       </h1>
-      {hotels.map((hotel) => (
-        <HotelSummary key={hotel.id} hotel={hotel} />
-      ))}
+      <ul>
+        {hotels.map((hotel) => (
+          <li key={hotel.id}>
+            <HotelSummary hotel={hotel} />
+          </li>
+        ))}
+      </ul>
       <p>
         <Link href="/">回到全台地圖</Link>
       </p>
