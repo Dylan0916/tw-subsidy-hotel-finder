@@ -156,8 +156,11 @@ describe('checkHealth', () => {
     expect(result.failures.join(' ')).toContain('22')
   })
 
+  // 這裡釘住 previousCount > 0 這個判斷條件本身：0 到 0 不該觸發告警。
+  // 雲林縣參與家數本來就是 0，若日後有人把 > 0 拿掉，這個縣市會每天都被
+  // 誤判成「掉到 0」而擋住整條 pipeline。
   it('should not fail this gate when a county that was already zero in the previous meta stays absent', () => {
-    const previousMeta = buildMeta(1000, { 基隆市: 0, 宜蘭縣: 1000 })
+    const previousMeta = buildMeta(1000, { 雲林縣: 0, 宜蘭縣: 1000 })
     const hotels = buildHotels(1000, 0)
 
     const result = checkHealth(hotels, previousMeta)

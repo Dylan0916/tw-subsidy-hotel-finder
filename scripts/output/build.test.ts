@@ -178,7 +178,7 @@ describe('buildMeta', () => {
   it('should count matched and unmatched hotels', () => {
     const hotels = [buildHotel(), buildHotel({ id: 'b', matched: false, matchLayer: null })]
 
-    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta(hotels, ['宜蘭縣'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.totalHotels).toBe(2)
     expect(result.matchedCount).toBe(1)
@@ -192,7 +192,7 @@ describe('buildMeta', () => {
       buildHotel({ id: 'c', city: '臺北市' }),
     ]
 
-    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta(hotels, ['宜蘭縣', '臺北市'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.cityCounts).toEqual({ 宜蘭縣: 1, 臺北市: 2 })
   })
@@ -204,20 +204,20 @@ describe('buildMeta', () => {
       buildHotel({ id: 'c', town: '五結鄉' }),
     ]
 
-    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta(hotels, ['宜蘭縣'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.townCounts).toEqual({ '宜蘭縣|礁溪鄉': 1, '宜蘭縣|五結鄉': 2 })
   })
 
   it('should carry the timestamps through unchanged', () => {
-    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta([buildHotel()], ['宜蘭縣'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.openDataUpdateTime).toBe(OPEN_DATA_UPDATE_TIME)
     expect(result.scrapedAt).toBe(SCRAPED_AT)
   })
 
   it('should carry the pipeline commit through unchanged', () => {
-    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta([buildHotel()], ['宜蘭縣'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.pipelineCommit).toBe(PIPELINE_COMMIT)
   })
@@ -231,7 +231,7 @@ describe('buildMeta', () => {
       buildHotel({ id: 'e', matched: false, matchLayer: null }),
     ]
 
-    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta(hotels, ['宜蘭縣'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.matchedByLayer).toEqual({ nameCityTown: 2, nameCity: 1, phone: 1 })
   })
@@ -239,14 +239,44 @@ describe('buildMeta', () => {
   it('should carry tolerated coverage gaps through into meta', () => {
     const gaps = [{ city: '澎湖縣', town: '馬公市', kind: 'bnb' as const, missing: ['遺失旅宿'] }]
 
-    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT, gaps)
+    const result = buildMeta(
+      [buildHotel()],
+      ['宜蘭縣'],
+      OPEN_DATA_UPDATE_TIME,
+      SCRAPED_AT,
+      PIPELINE_COMMIT,
+      gaps,
+    )
 
     expect(result.toleratedCoverageGaps).toEqual(gaps)
   })
 
   it('should omit tolerated coverage gaps when none were reported', () => {
-    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+    const result = buildMeta([buildHotel()], ['宜蘭縣'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.toleratedCoverageGaps).toBeUndefined()
+  })
+
+  it('should include a city with zero participating hotels', () => {
+    const hotels = [buildHotel({ city: '基隆市' })]
+
+    const result = buildMeta(
+      hotels,
+      ['基隆市', '雲林縣'],
+      OPEN_DATA_UPDATE_TIME,
+      SCRAPED_AT,
+      PIPELINE_COMMIT,
+    )
+
+    expect(result.cityCounts['雲林縣']).toBe(0)
+    expect(result.cityCounts['基隆市']).toBe(1)
+  })
+
+  it('should not invent counts for cities outside the queried list', () => {
+    const hotels = [buildHotel({ city: '基隆市' })]
+
+    const result = buildMeta(hotels, ['基隆市'], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+
+    expect(Object.keys(result.cityCounts)).toEqual(['基隆市'])
   })
 })

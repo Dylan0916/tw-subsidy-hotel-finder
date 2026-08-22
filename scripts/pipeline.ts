@@ -4,6 +4,7 @@ import { joinHotels } from './join/match'
 import { fetchOpenData } from './opendata/fetch'
 import { buildIndex, buildMeta, groupByCity } from './output/build'
 import { crawlAll, createHttpFetcher } from './scrape/crawl'
+import { CITIES } from './scrape/districts'
 import type { Meta, OpenDataHotel, ToleratedCoverageGap } from '../lib/types'
 
 const DATA_DIR = 'data'
@@ -155,7 +156,14 @@ async function main(): Promise<void> {
   await pruneStaleCityFiles(new Set(byCity.keys()))
 
   const pipelineCommit = await getPipelineCommit()
-  const meta = buildMeta(hotels, openData.updateTime, scrapedAt, pipelineCommit, toleratedCoverageGaps)
+  const meta = buildMeta(
+    hotels,
+    CITIES,
+    openData.updateTime,
+    scrapedAt,
+    pipelineCommit,
+    toleratedCoverageGaps,
+  )
   await writeJson(`${DATA_DIR}/meta.json`, meta)
 
   console.log(

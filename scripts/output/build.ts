@@ -79,12 +79,20 @@ export function groupByCity(hotels: readonly HotelDetail[]): Map<string, HotelDe
 
 export function buildMeta(
   hotels: readonly HotelDetail[],
+  allCities: readonly string[],
   openDataUpdateTime: string,
   scrapedAt: string,
   pipelineCommit: string,
   toleratedCoverageGaps: readonly ToleratedCoverageGap[] = [],
 ): Meta {
+  // 先把每個查詢過的縣市初始化為 0，零參與的縣市才會出現在 cityCounts 裡，
+  // 前端才能為它產生「此縣市目前無參與旅宿」的頁面。
   const cityCounts: Record<string, number> = {}
+
+  for (const city of allCities) {
+    cityCounts[city] = 0
+  }
+
   const townCounts: Record<string, number> = {}
   const matchedByLayer = { nameCityTown: 0, nameCity: 0, phone: 0 }
 
