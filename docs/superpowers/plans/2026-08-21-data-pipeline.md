@@ -1549,6 +1549,7 @@ git commit -m "feat: 加入併發控制與重試工具，限制同時請求數�
 
 ```ts
 import { describe, expect, it } from 'bun:test'
+import { CITIES } from './districts'
 import { RESULT_LIMIT, TruncatedResultError, crawlAll, crawlQuery } from './crawl'
 
 const EDGE_CASES = await Bun.file('tests/fixtures/listing-edge-cases.html').text()
@@ -1659,7 +1660,29 @@ describe('crawlAll', () => {
     expect(listingCalls.length).toBeGreaterThan(22)
   })
 
-  it('should deduplicate hotels that appear under more than one query', async () => {
+  it('should deduplicate a hotel listed twice within one response', async () => {
+    const duplicatedRow =
+      '<tr><td><div class="fw-bold text-dark mb-1 h5">重複旅宿</div>' +
+      '<div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>溫泉路1號</div>' +
+      '<div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>03-9881234</div>' +
+      '<div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div>' +
+      '</td><td class="fs-7 fw-bold"></td></tr>'
+    const fetcher = async (url: string) => {
+      if (url.includes('getCode')) {
+        return '<script>o.value = "礁溪鄉";</script>'
+      }
+      return `<table><tbody>${duplicatedRow.repeat(2)}</tbody></table>`
+    }
+
+    const result = await crawlAll(fetcher, { concurrency: 4 })
+    const keys = result.map((hotel) => `${hotel.city}|${hotel.town}|${hotel.kind}|${hotel.name}`)
+
+    // 每個縣市 × 每個業別各回兩列相同旅宿，去重後只留一筆
+    expect(result).toHaveLength(CITIES.length * 2)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('should keep a hotel and a bnb that share a name in the same town', async () => {
     const fetcher = async (url: string) => {
       if (url.includes('getCode')) {
         return '<script>o.value = "礁溪鄉";</script>'
@@ -1668,9 +1691,11 @@ describe('crawlAll', () => {
     }
 
     const result = await crawlAll(fetcher, { concurrency: 4 })
-    const keys = result.map((hotel) => `${hotel.city}|${hotel.town}|${hotel.name}`)
+    const shared = result.filter((hotel) => hotel.name === '小魚的家民宿' && hotel.city === '宜蘭縣')
+    const kinds = shared.map((hotel) => hotel.kind).sort()
 
-    expect(new Set(keys).size).toBe(keys.length)
+    // 業別是去重鍵的一部分：同名但業別不同是兩筆不同的合法登記，不可合併
+    expect(kinds).toEqual(['bnb', 'hotel'])
   })
 
   it('should propagate a truncation error instead of silently accepting partial data', async () => {
@@ -1795,6 +1820,10 @@ async function fetchDistricts(fetcher: Fetcher, city: string): Promise<string[]>
   return parseDistricts(await fetcher(DISTRICT_URL, body))
 }
 
+/**
+ * 去重鍵包含業別。一家旅宿在政府登記上只會有一種業別，所以同名同鄉鎮但業別不同
+ * 是兩筆不同的合法登記，不可合併。這道去重真正防的是同一次回應裡出現重複列。
+ */
 function dedupe(hotels: readonly ScrapedHotel[]): ScrapedHotel[] {
   const seen = new Set<string>()
 
@@ -1834,7 +1863,7 @@ export async function crawlAll(
 - [ ] **Step 4: 執行測試確認通過**
 
 Run: `bun test scripts/scrape/crawl.test.ts`
-Expected: PASS，10 個測試全部通過
+Expected: PASS，11 個測試全部通過
 
 - [ ] **Step 5: Commit**
 
