@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'bun:test'
+import type { HotelDetail, Meta } from '../../lib/types'
+import { checkHealth } from './checks'
+
+function buildHotel(index: number, matched: boolean): HotelDetail {
+  return {
+    id: `id-${index}`,
+    name: `旅宿${index}`,
+    city: '宜蘭縣',
+    town: '礁溪鄉',
+    address: '宜蘭縣礁溪鄉溫泉路1號',
+    addressFromOfficial: '溫泉路1號',
+    tel: [],
+    kind: 'bnb',
+    stars: 0,
+    lat: matched ? 24.83 : null,
+    lng: matched ? 121.77 : null,
+    priceLow: 2000,
+    priceHigh: 4000,
+    totalRooms: 10,
+    facilities: [],
+    images: [],
+    websiteUrl: null,
+    reservationUrls: [],
+    promoRaw: '',
+    promoTags: [],
+    isOffshore: false,
+    parkingSpaces: 0,
+    matched,
+  }
+}
+
+function buildHotels(total: number, unmatched: number): HotelDetail[] {
+  return Array.from({ length: total }, (_, index) => buildHotel(index, index >= unmatched))
+}
+
+function buildMeta(totalHotels: number): Meta {
+  return {
+    scrapedAt: '2026-08-20T03:00:00.000Z',
+    openDataUpdateTime: '2026-08-20T14:30:00+08:00',
+    totalHotels,
+    matchedCount: totalHotels,
+    unmatchedCount: 0,
+    cityCounts: {},
+  }
+}
+
+describe('checkHealth', () => {
+  it('should pass when the data looks healthy', () => {
+    const result = checkHealth(buildHotels(1000, 10), buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+    expect(result.failures).toEqual([])
+  })
+
+  it('should fail when nothing was parsed', () => {
+    const result = checkHealth([], buildMeta(1000))
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('0 筆')
+  })
+
+  it('should fail when the unmatched ratio exceeds 5 percent', () => {
+    const result = checkHealth(buildHotels(1000, 51), buildMeta(1000))
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('比對失敗率')
+  })
+
+  it('should pass when the unmatched ratio sits exactly on the threshold', () => {
+    const result = checkHealth(buildHotels(1000, 50), buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should fail when the total shrank by more than 20 percent', () => {
+    const result = checkHealth(buildHotels(790, 0), buildMeta(1000))
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('減少')
+  })
+
+  it('should pass when the total shrank exactly 20 percent', () => {
+    const result = checkHealth(buildHotels(800, 0), buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should pass when the total grew', () => {
+    const result = checkHealth(buildHotels(1500, 0), buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should skip the shrink check on the first run when there is no previous meta', () => {
+    const result = checkHealth(buildHotels(10, 0), null)
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should still fail on an empty result when there is no previous meta', () => {
+    const result = checkHealth([], null)
+
+    expect(result.ok).toBe(false)
+  })
+
+  it('should fail when matched hotels are missing coordinates beyond the threshold', () => {
+    const hotels = buildHotels(1000, 0).map((hotel, index) =>
+      index < 51 ? { ...hotel, lat: null, lng: null } : hotel,
+    )
+
+    const result = checkHealth(hotels, buildMeta(1000))
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('缺少經緯度')
+  })
+
+  it('should pass when missing coordinates sit exactly on the threshold', () => {
+    const hotels = buildHotels(1000, 0).map((hotel, index) =>
+      index < 50 ? { ...hotel, lat: null, lng: null } : hotel,
+    )
+
+    const result = checkHealth(hotels, buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should ignore missing coordinates on unmatched hotels', () => {
+    const result = checkHealth(buildHotels(1000, 40), buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should report every failure rather than stopping at the first', () => {
+    const result = checkHealth(buildHotels(500, 400), buildMeta(1000))
+
+    expect(result.failures).toHaveLength(2)
+  })
+})
