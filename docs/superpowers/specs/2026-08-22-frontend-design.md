@@ -550,6 +550,48 @@ UI 永不以 null 呼叫 `calcSubsidy`。
 退路是「詳細頁改成從縣市檔在瀏覽器端渲染」，那是架構改動，不是微調。
 在疊了功能之後才發現，代價會大得多。
 
+#### 實測結果（2026-08-22，UI 第一份計畫的 Task 1 與 Task 9）
+
+已量測完畢，**架構可行，不需要退路。**
+
+| 項目 | 數字 |
+| --- | --- |
+| build 時間 | 13.1 秒 |
+| `out/` 總大小 | **144.1 MB**（門檻 500 MB） |
+| 真實路由頁數 | **4,313** = 1（首頁）+ 22（縣市）+ 4,288（旅宿）+ 2（`/subsidy`、`/about`） |
+| 旅宿頁真實成本 | 29.6 KB／頁（分子只取 `out/hotel/`） |
+
+`out/` 大小要用 `statSync().size` 的內容位元組總和，不要用 `du`：`du` 算的是磁碟
+配置的區塊，每個旅宿頁目錄有四到五個小檔案，區塊捨入會讓數字虛胖約三成。
+`scripts/measure-build-output.ts` 與 500 MB 的 escalation 門檻都以內容位元組為準。
+
+**第二份計畫要盯的成長率**：單一旅宿頁的 `index.html` 只有約 8.7 KB，
+同目錄另有約 11 至 17 KB 的 RSC payload（`__next._full.txt` 等）把同樣的內容
+序列化了兩到三份。這是 `output: 'export'` 的行為，不是內容造成的。
+**往詳細頁加 client component 時，膨脹的不只是 HTML，而且要乘以 4,288。**
+
+### 15.2 第二份 UI 計畫必須補的三件事
+
+UI 第一份計畫（路由與純函式層）已完成並 merge。以下三項是它刻意留下或漏掉的，
+**寫第二份計畫時要逐項確認有涵蓋，不要靠記憶**。
+
+**一、地圖範圍與縮放層級的 URL 同步（§5.2 的一半）。**
+第一份計畫把 §5.2 縮小成只講「篩選狀態」，把地圖範圍那半句弄掉了，而且**沒有放進
+任何延後清單**，是最終全分支 review 才發現的。`lib/filters/bbox.ts` 有 `Bounds` 型別
+與 `splitByBounds`，但沒有任何函式能把 `Bounds` 寫進或讀出 query string。
+`lib/filters/url.ts` 的 `filtersToSearchParams` / `searchParamsToFilters` 只處理
+`FilterState` 的 12 個欄位。
+
+**二、地圖的 OpenStreetMap attribution（§17 第四項）。**
+正確延後，因為第一份計畫沒有地圖。有地圖之後這是法律標示，不可省。
+
+**三、房價區間與折後試算的介面。**
+純函式已備齊且都有測試：`lib/subsidy/stay.ts` 的 `calcStaySubsidy` 收斂了
+「有無合格平日」乘「生日券可否使用」的 2×2（含 12 月那 22 個只有生日券的晚上），
+`lib/subsidy/phase.ts` 的三個活動階段，`lib/subsidy/rate.ts` 的 `parseNightlyRate`。
+**第二份計畫只做介面，不要重新實作金額邏輯，也不要自己組那個 2×2。**
+
+
 ---
 
 ## 16. 對前置設計文件的更正
@@ -564,6 +606,7 @@ UI 永不以 null 呼叫 `calcSubsidy`。
 | §15 | 「v1 只報錯，不自動細分」 | 已過時。名稱切分已於 pipeline 上線 |
 | §3.2 | `ReservationURLs` 列為外連用途 | 死欄位，4,288 家全部為空 |
 | §7.2 | 「以 open data 的 `LowestPrice` 作為估算基準」 | 改為可輸入房價。98% 的旅宿以牌價計算會得到同一個常數 |
+| §5.2 | 「篩選狀態與**地圖範圍**同步到 URL」 | UI 第一份計畫只做了篩選狀態（`lib/filters/url.ts`）。**地圖範圍與縮放層級的 URL 同步仍未實作，且不屬於任何延後清單**，第二份計畫必須補上，見 §15.2 |
 
 ---
 
