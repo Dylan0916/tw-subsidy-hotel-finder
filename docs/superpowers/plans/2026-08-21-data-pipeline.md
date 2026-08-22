@@ -903,7 +903,11 @@ git commit -m "feat: 加入加碼優惠標籤解析，原文永遠保留供 UI �
 
 ### Task 5: 官網列表 HTML 解析器
 
-官網 HTML 是機器產生且結構穩定，用正則解析即可，不需要引入 DOM 解析套件。結構一改變就會解析出 0 筆，由 Task 11 的健康檢查擋下。
+官網 HTML 是機器產生且結構穩定，用正則解析即可，不需要引入 DOM 解析套件。
+
+**注意這道安全網的範圍。** 官網若把列或名稱的結構整個改掉，解析會回 0 筆，由 Task 11
+的健康檢查擋下。但「在既有欄位之間插入一個新欄位」不會讓筆數變 0，只會讓欄位錯位，
+健康檢查看不到。因此三個聯絡欄位必須各自錨定到自己的圖示 class，不可依賴出現順序。
 
 **Files:**
 - Create: `scripts/scrape/parse.ts`
@@ -2495,6 +2499,7 @@ git commit -m "feat: 加入兩份政府資料的多層比對，未命中仍收�
 - Produces:
   - `MAX_UNMATCHED_RATIO = 0.05`
   - `MAX_SHRINK_RATIO = 0.2`
+  - `MAX_MISSING_COORDS_RATIO = 0.05`
   - `type HealthResult = { ok: boolean; failures: string[] }`
   - `checkHealth(hotels: readonly HotelDetail[], previousMeta: Meta | null): HealthResult`
 
@@ -2609,6 +2614,33 @@ describe('checkHealth', () => {
     expect(result.ok).toBe(false)
   })
 
+  it('should fail when matched hotels are missing coordinates beyond the threshold', () => {
+    const hotels = buildHotels(1000, 0).map((hotel, index) =>
+      index < 51 ? { ...hotel, lat: null, lng: null } : hotel,
+    )
+
+    const result = checkHealth(hotels, buildMeta(1000))
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('缺少經緯度')
+  })
+
+  it('should pass when missing coordinates sit exactly on the threshold', () => {
+    const hotels = buildHotels(1000, 0).map((hotel, index) =>
+      index < 50 ? { ...hotel, lat: null, lng: null } : hotel,
+    )
+
+    const result = checkHealth(hotels, buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should ignore missing coordinates on unmatched hotels', () => {
+    const result = checkHealth(buildHotels(1000, 40), buildMeta(1000))
+
+    expect(result.ok).toBe(true)
+  })
+
   it('should report every failure rather than stopping at the first', () => {
     const result = checkHealth(buildHotels(500, 400), buildMeta(1000))
 
@@ -2631,6 +2663,7 @@ import type { HotelDetail, Meta } from '../../lib/types'
 
 export const MAX_UNMATCHED_RATIO = 0.05
 export const MAX_SHRINK_RATIO = 0.2
+export const MAX_MISSING_COORDS_RATIO = 0.05
 
 export type HealthResult = {
   ok: boolean
@@ -2663,6 +2696,23 @@ export function checkHealth(
     failures.push(`比對失敗率 ${percent}% 超過上限 ${MAX_UNMATCHED_RATIO * 100}%`)
   }
 
+  // 比對成功卻沒有座標，代表 open data 的經緯度欄位型別或名稱變了。
+  // toNullableNumber 只接受 number，格式一變就會靜靜變成 null，
+  // 地圖會整個空掉而比對失敗率完全看不出來，所以要單獨守一道。
+  const matched = hotels.filter((hotel) => hotel.matched)
+
+  if (matched.length > 0) {
+    const missingCoords = matched.filter((hotel) => hotel.lat === null || hotel.lng === null).length
+    const missingRatio = missingCoords / matched.length
+
+    if (missingRatio > MAX_MISSING_COORDS_RATIO) {
+      const percent = (missingRatio * 100).toFixed(1)
+      failures.push(
+        `比對成功的旅宿有 ${missingCoords} 家缺少經緯度（${percent}%），超過上限 ${MAX_MISSING_COORDS_RATIO * 100}%，open data 的座標欄位可能已變更`,
+      )
+    }
+  }
+
   // 第一次執行沒有基準可比，跳過縮減檢查
   if (previousMeta !== null && previousMeta.totalHotels > 0) {
     const shrinkRatio = (previousMeta.totalHotels - hotels.length) / previousMeta.totalHotels
@@ -2682,7 +2732,7 @@ export function checkHealth(
 - [ ] **Step 4: 執行測試確認通過**
 
 Run: `bun test scripts/health/checks.test.ts`
-Expected: PASS，10 個測試全部通過
+Expected: PASS，13 個測試全部通過
 
 - [ ] **Step 5: Commit**
 
