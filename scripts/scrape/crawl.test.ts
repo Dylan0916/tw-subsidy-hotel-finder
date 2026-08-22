@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { CITIES } from './districts'
 import {
   RESULT_LIMIT,
+  MAX_MISSING_COVERAGE_NAMES,
   TruncatedResultError,
   EmptyDistrictListError,
   DroppedRowError,
@@ -334,7 +335,10 @@ describe('crawlAll subdivision', () => {
     await expect(promise).rejects.toBeInstanceOf(SubdivisionUnavailableError)
   })
 
-  it('should throw CoverageGapError listing a truncated name that no term bucket re-found', async () => {
+  it('should throw CoverageGapError when a term bucket re-finds none of six distinct truncated names', async () => {
+    // 6 個不同名稱各出現約 17 次湊滿 100 筆，超過 MAX_MISSING_COVERAGE_NAMES 的容許範圍
+    const SIX_DISTINCT_NAMES = ['旅宿1', '旅宿2', '旅宿3', '旅宿4', '旅宿5', '旅宿6']
+
     const fetcher = async (url: string, body: URLSearchParams) => {
       if (url.includes('getCode')) {
         return SINGLE_DISTRICT_JIAOXI
@@ -343,10 +347,12 @@ describe('crawlAll subdivision', () => {
       const term = body.get('TRA003002')
 
       if (term === '') {
-        return buildTruncatedHtml(RESULT_LIMIT)
+        return buildRowsHtml(
+          Array.from({ length: RESULT_LIMIT }, (_, index) => SIX_DISTINCT_NAMES[index % 6]!),
+        )
       }
 
-      // 切分詞查回來的桶完全沒有命中被截斷回應裡看到的「旅宿」
+      // 切分詞查回來的桶完全沒有命中被截斷回應裡看到的任何名稱
       return EMPTY_LISTING
     }
 
@@ -356,11 +362,15 @@ describe('crawlAll subdivision', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(CoverageGapError)
       const gap = error as CoverageGapError
-      expect(gap.missing).toContain('旅宿')
+      expect(gap.missing.length).toBeGreaterThan(MAX_MISSING_COVERAGE_NAMES)
+      expect(gap.missing).toContain('旅宿1')
     }
   })
 
   it('should deduplicate repeated truncated names before listing them as missing', async () => {
+    // 6 個不同名稱各重複出現，缺漏清單卻應該各自只列一次；6 個超過容許範圍才會真的丟出去
+    const SIX_DISTINCT_NAMES = ['旅宿1', '旅宿2', '旅宿3', '旅宿4', '旅宿5', '旅宿6']
+
     const fetcher = async (url: string, body: URLSearchParams) => {
       if (url.includes('getCode')) {
         return SINGLE_DISTRICT_JIAOXI
@@ -369,14 +379,12 @@ describe('crawlAll subdivision', () => {
       const term = body.get('TRA003002')
 
       if (term === '') {
-        // 被截斷的回應裡「旅宿甲」與「旅宿乙」各出現 50 次
-        return buildRowsHtml([
-          ...Array.from({ length: 50 }, () => '旅宿甲'),
-          ...Array.from({ length: 50 }, () => '旅宿乙'),
-        ])
+        return buildRowsHtml(
+          Array.from({ length: RESULT_LIMIT }, (_, index) => SIX_DISTINCT_NAMES[index % 6]!),
+        )
       }
 
-      // 切分詞完全查不回任何東西，兩個名稱都變成缺漏
+      // 切分詞完全查不回任何東西，六個名稱都變成缺漏
       return EMPTY_LISTING
     }
 
@@ -387,10 +395,73 @@ describe('crawlAll subdivision', () => {
       expect(error).toBeInstanceOf(CoverageGapError)
       const gap = error as CoverageGapError
 
-      // 每個名稱在截斷回應裡各出現了 50 次，缺漏清單卻應該各自只列一次
-      expect(gap.missing).toHaveLength(2)
-      expect(gap.missing).toContain('旅宿甲')
-      expect(gap.missing).toContain('旅宿乙')
+      // 每個名稱在截斷回應裡各出現約 17 次，缺漏清單卻應該各自只列一次
+      expect(gap.missing).toHaveLength(6)
+      for (const name of SIX_DISTINCT_NAMES) {
+        expect(gap.missing).toContain(name)
+      }
+    }
+  })
+
+  it('should resolve without throwing when only one truncated name stays unfound', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '甲') {
+        return buildRowsHtml(['甲店'])
+      }
+
+      if (term === '') {
+        // 被截斷的回應裡 99 筆「甲店」能被切分詞找回，唯獨「遺失旅宿」找不回來
+        return buildRowsHtml([...Array.from({ length: 99 }, () => '甲店'), '遺失旅宿'])
+      }
+
+      return EMPTY_LISTING
+    }
+
+    const result = await crawlAll(fetcher, { concurrency: 2, nameUniverse: () => ['甲'] })
+    const names = new Set(result.map((hotel) => hotel.name))
+
+    // 缺漏只有一個，在容許範圍內，job 應該正常結束並保留切分詞找回的旅宿
+    expect(names.has('甲店')).toBe(true)
+  })
+
+  it('should throw CoverageGapError when the missing count exceeds MAX_MISSING_COVERAGE_NAMES', async () => {
+    const SIX_DISTINCT_MISSING = ['遺失1', '遺失2', '遺失3', '遺失4', '遺失5', '遺失6']
+
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '甲') {
+        return buildRowsHtml(['甲店'])
+      }
+
+      if (term === '') {
+        // 94 筆「甲店」能被找回，另外 6 個不同名稱一個都找不回來，超過容許範圍
+        return buildRowsHtml([
+          ...Array.from({ length: 94 }, () => '甲店'),
+          ...SIX_DISTINCT_MISSING,
+        ])
+      }
+
+      return EMPTY_LISTING
+    }
+
+    try {
+      await crawlAll(fetcher, { concurrency: 2, nameUniverse: () => ['甲'] })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(CoverageGapError)
+      const gap = error as CoverageGapError
+      expect(gap.missing).toHaveLength(6)
     }
   })
 

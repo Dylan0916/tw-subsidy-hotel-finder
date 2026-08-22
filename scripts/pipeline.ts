@@ -1,3 +1,4 @@
+import { readdir, unlink } from 'node:fs/promises'
 import { checkHealth } from './health/checks'
 import { joinHotels } from './join/match'
 import { fetchOpenData } from './opendata/fetch'
@@ -44,6 +45,41 @@ async function writeJson(path: string, value: unknown): Promise<void> {
   await Bun.write(path, `${JSON.stringify(value)}\n`)
 }
 
+/**
+ * 補助案在 11/30（平日券）與 12/31（生日券）結束後，各縣市參與家數會逐漸趨近於零。
+ * 若不清掉舊檔，一個縣市家數掉到 0 之後，`data/city/` 仍會永久留著上一次跑成功的舊檔，
+ * 讓前端誤以為那個縣市還有參與旅宿。這裡在寫完本次結果後，刪掉本次沒有出現的縣市檔案。
+ */
+async function pruneStaleCityFiles(currentCities: ReadonlySet<string>): Promise<void> {
+  const cityDir = `${DATA_DIR}/city`
+  let existingFiles: string[]
+
+  try {
+    existingFiles = await readdir(cityDir)
+  } catch (error) {
+    // 第一次執行時目錄還不存在，沒有舊檔可清，不算錯誤
+    if ((error as { code?: string }).code === 'ENOENT') {
+      return
+    }
+
+    throw error
+  }
+
+  for (const fileName of existingFiles) {
+    // 只處理縣市檔案本身，避免像 .DS_Store 這類雜項檔案被誤判成一個縣市而刪除
+    if (!fileName.endsWith('.json')) {
+      continue
+    }
+
+    const city = fileName.replace(/\.json$/, '')
+
+    if (!currentCities.has(city)) {
+      await unlink(`${cityDir}/${fileName}`)
+      console.log(`刪除過期縣市檔案：${fileName}（本次無參與旅宿）`)
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const scrapedAt = new Date().toISOString()
 
@@ -79,6 +115,8 @@ async function main(): Promise<void> {
   for (const [city, cityHotels] of byCity) {
     await writeJson(`${DATA_DIR}/city/${city}.json`, cityHotels)
   }
+
+  await pruneStaleCityFiles(new Set(byCity.keys()))
 
   const meta = buildMeta(hotels, openData.updateTime, scrapedAt)
   await writeJson(`${DATA_DIR}/meta.json`, meta)

@@ -110,9 +110,22 @@ function unmatchedId(scraped: ScrapedHotel): string {
   return `unmatched-${hash}`
 }
 
+/**
+ * 官網某些列自己的地址欄位就已經帶了縣市鄉鎮開頭，這裡只補上缺的部分。
+ * 不修補官網欄位本身內部的重複（例如同一列裡縣市鄉鎮出現兩次），那是他們的資料，
+ * 猜測著去收斂等於在編資料。
+ */
+function buildFallbackAddress(scraped: ScrapedHotel): string {
+  if (scraped.addressFromOfficial.startsWith(scraped.city)) {
+    return scraped.addressFromOfficial
+  }
+
+  return `${scraped.city}${scraped.town}${scraped.addressFromOfficial}`
+}
+
 function toDetail(scraped: ScrapedHotel, match: OpenDataHotel | null): HotelDetail {
   const offshore = isOffshore(scraped.city, scraped.town)
-  const fallbackAddress = `${scraped.city}${scraped.town}${scraped.addressFromOfficial}`
+  const fallbackAddress = buildFallbackAddress(scraped)
 
   return {
     id: match?.hotelId ?? unmatchedId(scraped),

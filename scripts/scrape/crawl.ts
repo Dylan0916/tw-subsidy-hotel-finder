@@ -11,6 +11,15 @@ const DISTRICT_URL = 'https://taiwantravel.tad.gov.tw/web_script/getCode.jsp'
 /** 官網硬性上限。回傳筆數達到此值就代表結果被截斷。 */
 export const RESULT_LIMIT = 100
 
+/**
+ * 名稱切分完成後，容許的缺漏名稱數上限。
+ * 一個被截斷的回應固定帶 100 個名稱，實測 registry 的真實缺漏率是 0.10%
+ * （4 / 4105，見 2026-08-22 全國執行結果），所以 100 個名稱裡預期的真實缺漏數約 0.1 個。
+ * 系統性的覆蓋失敗（例如切分詞算錯、名稱正規化壞掉）會讓遠超過 5 個名稱找不回來，
+ * 兩者的數量級差距夠大，5 這個門檻不會把系統性失敗誤判成個別缺漏。
+ */
+export const MAX_MISSING_COVERAGE_NAMES = 5
+
 const KIND_TO_CKIND: Record<Kind, string> = { hotel: '0', bnb: '2' }
 const KINDS: readonly Kind[] = ['hotel', 'bnb']
 
@@ -231,8 +240,16 @@ async function subdivideTruncatedQuery(
     ),
   ]
 
-  if (missing.length > 0) {
+  if (missing.length > MAX_MISSING_COVERAGE_NAMES) {
     throw new CoverageGapError(query, missing)
+  }
+
+  if (missing.length > 0) {
+    // 少量缺漏落在 registry 本身不完整的預期範圍內，記錄下來但不讓整個 job 失敗
+    console.warn(
+      `${query.city} ${query.town} (${query.kind}) 名稱切分後有 ${missing.length} 個名稱找不回來，` +
+        `在容許範圍內，registry 本身缺漏：${missing.join('、')}`,
+    )
   }
 
   return found

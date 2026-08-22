@@ -162,6 +162,34 @@ describe('joinHotels', () => {
     expect(result[0]!.address).toBe('臺北市中山區中山北路二段39巷3號')
   })
 
+  it('should prepend city and town to the fallback address when the official address lacks them', () => {
+    const scraped = buildScraped({
+      name: '不存在旅宿',
+      tel: [],
+      addressFromOfficial: '啟明里臨海路3號',
+      city: '澎湖縣',
+      town: '馬公市',
+    })
+
+    const result = joinHotels([scraped], [])
+
+    expect(result[0]!.address).toBe('澎湖縣馬公市啟明里臨海路3號')
+  })
+
+  it('should not duplicate the prefix when the official address already starts with the city', () => {
+    const scraped = buildScraped({
+      name: '不存在旅宿',
+      tel: [],
+      addressFromOfficial: '澎湖縣馬公市啟明里臨海路3號',
+      city: '澎湖縣',
+      town: '馬公市',
+    })
+
+    const result = joinHotels([scraped], [])
+
+    expect(result[0]!.address).toBe('澎湖縣馬公市啟明里臨海路3號')
+  })
+
   it('should mark offshore hotels using city and town', () => {
     const scraped = buildScraped({ name: '小琉球船屋特色民宿', city: '屏東縣', town: '琉球鄉', kind: 'bnb', tel: [] })
 
