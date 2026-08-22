@@ -785,7 +785,9 @@ MSG
 
     const index = buildIndex(hotels)
 
-    expect(index[0]!.fac).toEqual(['溫泉設施', '寵物友善旅宿'])
+    // 順序跟隨 FILTERABLE_FACILITIES 的宣告順序，不是輸入 facilities 的順序，
+    // 因為實作是 FILTERABLE_FACILITIES.filter(...)
+    expect(index[0]!.fac).toEqual(['寵物友善旅宿', '溫泉設施'])
   })
 
   it('should carry promo tags into the index', () => {
@@ -1056,19 +1058,21 @@ Step 1 清單裡 `build.test.ts` 的每一處都要補上第二個參數。
 縣市層級守門員的判斷式是 `previousCount > 0 && current === 0`，所以 `0 → 0`
 不會觸發。加一個測試把這件事釘住，避免日後有人把 `> 0` 拿掉。
 
-在 `scripts/health/checks.test.ts` 加入：
+在 `scripts/health/checks.test.ts` 的 `describe('checkHealth')` 內加入。
+**使用該檔案已有的 helper，不要自建。** 它們的簽章是
+`buildHotel(index: number, matched: boolean)`、`buildHotels(total, unmatched)`、
+`buildMeta(totalHotels, cityCounts?, townCounts?)`，而 `buildHotel` 把縣市寫死為
+宜蘭縣，所以測試的縣市要用宜蘭縣。斷言用該檔慣例的 `result.ok`。
 
 ```ts
   it('should not fail when a city had zero hotels before and still has zero', () => {
-    const previousMeta = buildMetaFixture(1, { 基隆市: 1, 雲林縣: 0 })
+    const previousMeta = buildMeta(1000, { 宜蘭縣: 1000, 雲林縣: 0 })
 
-    const result = checkHealth([buildHotelFixture({ city: '基隆市' })], previousMeta)
+    const result = checkHealth(buildHotels(1000, 0), previousMeta)
 
-    expect(result.failures).toEqual([])
+    expect(result.ok).toBe(true)
   })
 ```
-
-Fixture helper 的名稱依該檔案現有的寫法調整（該檔已有建 meta 與 hotel 的 helper）。
 
 - [ ] **Step 8: 跑完整測試與 typecheck**
 
@@ -1131,8 +1135,14 @@ MSG
 
 建立 `scripts/verify-data.ts`：
 
+**刻意不把讀進來的 JSON 標註成 `Meta` / `IndexEntry[]` / `HotelDetail[]`。**
+這個腳本存在的目的就是驗證「資料是否符合型別的承諾」。把待驗證的資料標註成它
+應該符合的型別，等於先假設結論成立，驗證就失去意義（而且會讓「欄位是否存在」
+的檢查在型別上變成不可能為真）。所以以寬鬆形狀讀入，再明確窄化。
+
 ```ts
-import type { HotelDetail, IndexEntry, Meta } from '../lib/types'
+/** 待驗證的資料一律以寬鬆形狀讀入，不標註成它應該符合的型別 */
+type Loose = Record<string, unknown>
 
 const failures: string[] = []
 
@@ -1142,49 +1152,69 @@ function check(condition: boolean, message: string): void {
   }
 }
 
-const meta = (await Bun.file('data/meta.json').json()) as Meta
-const index = (await Bun.file('data/index.json').json()) as IndexEntry[]
+function asRecord(value: unknown): Record<string, number> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null
+  }
 
-const hotels: HotelDetail[] = []
+  return value as Record<string, number>
+}
+
+const meta = (await Bun.file('data/meta.json').json()) as Loose
+const index = (await Bun.file('data/index.json').json()) as Loose[]
+
+const hotels: Loose[] = []
 for (const name of new Bun.Glob('*.json').scanSync('data/city')) {
-  hotels.push(...((await Bun.file(`data/city/${name}`).json()) as HotelDetail[]))
+  hotels.push(...((await Bun.file(`data/city/${name}`).json()) as Loose[]))
 }
 
 // meta 的欄位完整性。這幾個欄位是最終 review 才加的，舊資料沒有。
-check(typeof meta.pipelineCommit === 'string', 'meta 缺 pipelineCommit')
-check(meta.townCounts !== undefined, 'meta 缺 townCounts')
-check(meta.matchedByLayer !== undefined, 'meta 缺 matchedByLayer')
-check(
-  Object.keys(meta.cityCounts).length === 22,
-  `cityCounts 應有 22 個縣市，實際 ${Object.keys(meta.cityCounts).length}`,
-)
-check(meta.cityCounts['雲林縣'] === 0, '雲林縣 應在 cityCounts 且為 0')
+check(typeof meta['pipelineCommit'] === 'string', 'meta 缺 pipelineCommit')
+check(asRecord(meta['townCounts']) !== null, 'meta 缺 townCounts')
+check(meta['matchedByLayer'] !== undefined, 'meta 缺 matchedByLayer')
+
+const cityCounts = asRecord(meta['cityCounts'])
+check(cityCounts !== null, 'meta 缺 cityCounts')
+
+if (cityCounts !== null) {
+  check(
+    Object.keys(cityCounts).length === 22,
+    `cityCounts 應有 22 個縣市，實際 ${Object.keys(cityCounts).length}`,
+  )
+  check(cityCounts['雲林縣'] === 0, '雲林縣 應在 cityCounts 且為 0')
+}
 
 // 詳細檔的 matchLayer。舊資料全部是 undefined。
-const missingLayer = hotels.filter((hotel) => hotel.matchLayer === undefined)
+const missingLayer = hotels.filter((hotel) => hotel['matchLayer'] === undefined)
 check(missingLayer.length === 0, `${missingLayer.length} 筆缺 matchLayer`)
-const matchedWithoutLayer = hotels.filter((hotel) => hotel.matched && hotel.matchLayer === null)
+
+const matchedWithoutLayer = hotels.filter(
+  (hotel) => hotel['matched'] === true && hotel['matchLayer'] === null,
+)
 check(matchedWithoutLayer.length === 0, `${matchedWithoutLayer.length} 筆 matched 卻沒有 matchLayer`)
 
 // index 的新欄位
 const missingFields = index.filter(
   (entry) =>
-    entry.fac === undefined || entry.promoTags === undefined || entry.hasImage === undefined,
+    entry['fac'] === undefined ||
+    entry['promoTags'] === undefined ||
+    entry['hasImage'] === undefined,
 )
 check(missingFields.length === 0, `${missingFields.length} 筆 index 缺新欄位`)
 
 // index 與詳細檔筆數一致
+check(index.length === hotels.length, `index ${index.length} 筆與詳細檔 ${hotels.length} 筆不一致`)
 check(
-  index.length === hotels.length,
-  `index ${index.length} 筆與詳細檔 ${hotels.length} 筆不一致`,
-)
-check(
-  index.length === meta.totalHotels,
-  `index ${index.length} 筆與 meta.totalHotels ${meta.totalHotels} 不一致`,
+  index.length === meta['totalHotels'],
+  `index ${index.length} 筆與 meta.totalHotels ${String(meta['totalHotels'])} 不一致`,
 )
 
 // 設施名稱寫錯會靜靜篩到 0 家，所以直接斷言它篩得到東西
-const hotSpring = index.filter((entry) => entry.fac.includes('溫泉設施')).length
+const hotSpring = index.filter((entry) => {
+  const fac = entry['fac']
+
+  return Array.isArray(fac) && fac.includes('溫泉設施')
+}).length
 check(hotSpring > 0, '沒有任何一家有「溫泉設施」，設施名稱可能寫錯')
 
 // index gzip 大小是架構可行性的前提
@@ -1192,8 +1222,8 @@ const gzip = Bun.gzipSync(new TextEncoder().encode(JSON.stringify(index)))
 console.log(`index gzip: ${(gzip.length / 1024).toFixed(0)}KB`)
 check(gzip.length < 200 * 1024, `index gzip ${(gzip.length / 1024).toFixed(0)}KB 超過 200KB`)
 
-console.log(`旅宿 ${hotels.length} 家，縣市 ${Object.keys(meta.cityCounts).length} 個`)
-console.log(`matchedByLayer: ${JSON.stringify(meta.matchedByLayer)}`)
+console.log(`旅宿 ${hotels.length} 家，縣市 ${Object.keys(cityCounts ?? {}).length} 個`)
+console.log(`matchedByLayer: ${JSON.stringify(meta['matchedByLayer'])}`)
 
 if (failures.length > 0) {
   console.error('驗證失敗：')
@@ -2302,10 +2332,31 @@ console.log("有房價".padEnd(10), priced.matched.length, "| 房價未公告被
 '
 ```
 
-Expected：停車 2,233、離島 563、有照片 1,251、旅館 1,351、民宿 2,754、
-溫泉設施 116、有加碼優惠 1,172（Task 2 之後的數字）、房價未公告被排除 8。
+Expected（**約略值，這些是 Task 5 重跑之前量的**）：停車約 2,233、離島約 563、
+有照片約 1,251、旅館約 1,351、民宿約 2,754、溫泉設施約 116、有加碼優惠約 1,172、
+房價未公告被排除約 8。
 
-**「溫泉設施」若是 0，就是設施名稱寫錯了**，不是資料沒有。
+Task 5 會對官網實際重爬，參與名單本來就會變動，所以**偏離 5% 以內視為正常，
+超過 5% 才回報**。不要為了對上這裡的數字去改實作或改期望值。
+
+兩個必須成立的硬斷言，它們與名單增減無關：
+
+1. **「溫泉設施」必須大於 0。** 若是 0，就是設施名稱寫錯了（例如寫成「溫泉」），
+   不是資料沒有。這種錯誤不會報錯，只會讓那個篩選永遠篩不到東西。
+2. **`excludedForUnknownPrice` 必須等於 `priceLow` 為 null 或 0 的實際筆數。**
+   用同一份 index 各自算一次比對，兩者不符代表房價判斷有分支漏掉：
+
+```bash
+bun -e '
+import { applyFilters, EMPTY_FILTERS } from "./lib/filters/predicates";
+const index = JSON.parse(await Bun.file("data/index.json").text());
+const unusable = index.filter((e) => e.priceLow === null || e.priceLow <= 0).length;
+const r = applyFilters(index, { ...EMPTY_FILTERS, priceMin: 1, priceMax: 999999 });
+console.log("priceLow 不可用:", unusable, "| 被排除:", r.excludedForUnknownPrice);
+if (unusable !== r.excludedForUnknownPrice) { console.error("不一致，房價判斷有分支漏掉"); process.exit(1); }
+console.log("一致");
+'
+```
 
 - [ ] **Step 6: 跑完整測試與 typecheck**
 
