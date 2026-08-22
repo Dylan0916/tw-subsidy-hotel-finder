@@ -60,11 +60,15 @@ describe('splitByBounds', () => {
     expect(result.withoutCoordinates.map((item) => item.id)).toEqual(['nolng'])
   })
 
-  it('should report an entry with no coordinates even when the bounds exclude everything', () => {
+  it('should exclude an out-of-bounds entry from inView while still separating a coordinate-less entry', () => {
     const nowhere: Bounds = { south: 0, west: 0, north: 0.1, east: 0.1 }
 
-    const result = splitByBounds([entry({ id: 'nocoord', lat: null })], nowhere)
+    const result = splitByBounds(
+      [entry({ id: 'out', lat: 25.13, lng: 121.73 }), entry({ id: 'nocoord', lat: null })],
+      nowhere,
+    )
 
+    expect(result.inView).toEqual([])
     expect(result.withoutCoordinates.map((item) => item.id)).toEqual(['nocoord'])
   })
 

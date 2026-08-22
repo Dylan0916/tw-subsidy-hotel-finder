@@ -33,7 +33,7 @@ describe('calcStaySubsidy', () => {
     expect(result.available && result.breakdown.totalDiscount).toBe(3200)
   })
 
-  it('should use the birthday-only basis in December, when the weekday programme has ended', () => {
+  it('should use the birthday-only basis in December without inventing a weekday discount', () => {
     const result = calcStaySubsidy({
       checkIn: day(2026, 12, 2),
       checkOut: day(2026, 12, 3),
@@ -45,18 +45,21 @@ describe('calcStaySubsidy', () => {
     expect(result.available).toBe(true)
     expect(result.available && result.basis).toBe('birthday-only')
     expect(result.available && result.breakdown.totalDiscount).toBe(1200)
+    expect(result.available && result.breakdown.nights[0]!.weekdayDiscount).toBe(0)
   })
 
-  it('should not invent a weekday discount in the birthday-only case', () => {
+  it('should discount an offshore stay in December with only a birthday voucher by exactly 1,200', () => {
     const result = calcStaySubsidy({
       checkIn: day(2026, 12, 2),
       checkOut: day(2026, 12, 3),
       nightlyRate: 3000,
-      isOffshore: false,
+      isOffshore: true,
       hasBirthdayVoucher: true,
     })
 
-    expect(result.available && result.breakdown.nights[0]!.weekdayDiscount).toBe(0)
+    expect(result.available).toBe(true)
+    expect(result.available && result.basis).toBe('birthday-only')
+    expect(result.available && result.breakdown.totalDiscount).toBe(1200)
   })
 
   it('should report nothing available in December without a voucher', () => {

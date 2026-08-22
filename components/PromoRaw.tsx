@@ -1,9 +1,11 @@
+import { hasRealPromo } from '@/lib/promo/tags'
+
 /**
  * 加碼優惠原文。標籤解析一定會有漏抓與誤判（實測 1,250 家有原文，其中 628 家
  * 抽不出任何標籤），所以原文必須完整顯示，標籤只是輔助掃視。
  */
 export function PromoRaw({ promoRaw }: { promoRaw: string }) {
-  if (promoRaw.trim() === '') {
+  if (!hasRealPromo(promoRaw)) {
     return null
   }
 

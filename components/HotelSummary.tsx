@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { CompactOfficialLink } from '@/components/OfficialLink'
+import { hasRealPromo } from '@/lib/promo/tags'
 import type { HotelDetail } from '@/lib/types'
 
 function kindLabel(kind: HotelDetail['kind']): string {
@@ -41,7 +42,7 @@ export function HotelSummary({ hotel }: { hotel: HotelDetail }) {
         </p>
         {hotel.promoTags.length > 0 ? (
           <p>{hotel.promoTags.join('、')}</p>
-        ) : hotel.promoRaw.trim() !== '' ? (
+        ) : hasRealPromo(hotel.promoRaw) ? (
           <p>有加碼優惠</p>
         ) : null}
         <p>

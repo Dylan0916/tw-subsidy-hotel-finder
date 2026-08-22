@@ -12,7 +12,15 @@ import type { Kind, PromoTag } from '../types'
  * 未知或不合法的值一律忽略而非拋錯：query string 來自使用者可編輯的網址，
  * 一個手動改壞的參數不該讓整個頁面爛掉。
  */
-const KINDS: readonly Kind[] = ['hotel', 'bnb']
+const KINDS = ['hotel', 'bnb'] as const satisfies readonly Kind[]
+
+/**
+ * Kind 新增成員但忘了加進 KINDS 時，這裡會編譯失敗。
+ * 少一個成員的後果是那個 kind 會從 URL 篩選中被靜靜濾掉，且沒有任何錯誤。
+ */
+type CoveredKind = (typeof KINDS)[number]
+type AssertNever<T extends never> = T
+type _EveryKindIsListed = AssertNever<Exclude<Kind, CoveredKind>>
 
 /**
  * 多值欄位用逗號分隔。nameQuery 不走這裡，它是自由文字且可能含逗號。
