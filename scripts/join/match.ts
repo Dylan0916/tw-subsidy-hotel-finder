@@ -78,24 +78,36 @@ function buildIndexes(openData: readonly OpenDataHotel[]): Indexes {
   return { byNameCityTown, byNameCity, byPhone }
 }
 
-function findMatch(scraped: ScrapedHotel, indexes: Indexes): OpenDataHotel | null {
+/** 命中的 open data 旅宿，附帶命中所依賴的比對層級 */
+type MatchResult = {
+  hotel: OpenDataHotel
+  layer: 1 | 2 | 3
+}
+
+/**
+ * 依序嘗試三層比對，並回報是哪一層命中的。層級數字越大代表依據越弱：
+ * 層級 2、3 命中時，open data 的地址（因而地圖座標）所在的鄉鎮
+ * 可能與官網回報的鄉鎮不一致，這個資訊由呼叫端寫入 HotelDetail.matchLayer
+ * 供稽核使用。
+ */
+function findMatch(scraped: ScrapedHotel, indexes: Indexes): MatchResult | null {
   const name = normalizeName(scraped.name)
 
   const exact = indexes.byNameCityTown.get(`${name}|${scraped.city}|${scraped.town}`)
   if (exact !== undefined) {
-    return exact
+    return { hotel: exact, layer: 1 }
   }
 
   const cityOnly = indexes.byNameCity.get(`${name}|${scraped.city}`)
   if (cityOnly !== undefined) {
-    return cityOnly
+    return { hotel: cityOnly, layer: 2 }
   }
 
   for (const tel of scraped.tel) {
     const byPhone = indexes.byPhone.get(normalizePhone(tel))
 
     if (byPhone !== undefined) {
-      return byPhone
+      return { hotel: byPhone, layer: 3 }
     }
   }
 
@@ -123,34 +135,36 @@ function buildFallbackAddress(scraped: ScrapedHotel): string {
   return `${scraped.city}${scraped.town}${scraped.addressFromOfficial}`
 }
 
-function toDetail(scraped: ScrapedHotel, match: OpenDataHotel | null): HotelDetail {
+function toDetail(scraped: ScrapedHotel, match: MatchResult | null): HotelDetail {
   const offshore = isOffshore(scraped.city, scraped.town)
   const fallbackAddress = buildFallbackAddress(scraped)
+  const hotel = match?.hotel
 
   return {
-    id: match?.hotelId ?? unmatchedId(scraped),
+    id: hotel?.hotelId ?? unmatchedId(scraped),
     name: scraped.name,
     city: scraped.city,
     town: scraped.town,
-    address: match?.address ?? fallbackAddress,
+    address: hotel?.address ?? fallbackAddress,
     addressFromOfficial: scraped.addressFromOfficial,
-    tel: scraped.tel.length > 0 ? scraped.tel : match?.tel ?? [],
+    tel: scraped.tel.length > 0 ? scraped.tel : hotel?.tel ?? [],
     kind: scraped.kind,
-    stars: match?.stars ?? 0,
-    lat: match?.lat ?? null,
-    lng: match?.lng ?? null,
-    priceLow: match?.priceLow ?? null,
-    priceHigh: match?.priceHigh ?? null,
-    totalRooms: match?.totalRooms ?? null,
-    facilities: match?.facilities ?? [],
-    images: match?.images ?? [],
-    websiteUrl: match?.websiteUrl ?? null,
-    reservationUrls: match?.reservationUrls ?? [],
+    stars: hotel?.stars ?? 0,
+    lat: hotel?.lat ?? null,
+    lng: hotel?.lng ?? null,
+    priceLow: hotel?.priceLow ?? null,
+    priceHigh: hotel?.priceHigh ?? null,
+    totalRooms: hotel?.totalRooms ?? null,
+    facilities: hotel?.facilities ?? [],
+    images: hotel?.images ?? [],
+    websiteUrl: hotel?.websiteUrl ?? null,
+    reservationUrls: hotel?.reservationUrls ?? [],
     promoRaw: scraped.promoRaw,
     promoTags: parsePromoTags(scraped.promoRaw),
     isOffshore: offshore,
-    parkingSpaces: match?.parkingSpaces ?? 0,
+    parkingSpaces: hotel?.parkingSpaces ?? 0,
     matched: match !== null,
+    matchLayer: match?.layer ?? null,
   }
 }
 

@@ -27,6 +27,7 @@ function buildHotel(overrides: Partial<HotelDetail> = {}): HotelDetail {
     isOffshore: false,
     parkingSpaces: 0,
     matched: true,
+    matchLayer: 1,
     ...overrides,
   }
 }
@@ -125,11 +126,15 @@ describe('groupByCity', () => {
   })
 })
 
+const OPEN_DATA_UPDATE_TIME = '2026-08-21T14:30:00+08:00'
+const SCRAPED_AT = '2026-08-21T03:00:00.000Z'
+const PIPELINE_COMMIT = 'a1b2c3d4e5f6'
+
 describe('buildMeta', () => {
   it('should count matched and unmatched hotels', () => {
-    const hotels = [buildHotel(), buildHotel({ id: 'b', matched: false })]
+    const hotels = [buildHotel(), buildHotel({ id: 'b', matched: false, matchLayer: null })]
 
-    const result = buildMeta(hotels, '2026-08-21T14:30:00+08:00', '2026-08-21T03:00:00.000Z')
+    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.totalHotels).toBe(2)
     expect(result.matchedCount).toBe(1)
@@ -143,33 +148,60 @@ describe('buildMeta', () => {
       buildHotel({ id: 'c', city: '臺北市' }),
     ]
 
-    const result = buildMeta(hotels, '2026-08-21T14:30:00+08:00', '2026-08-21T03:00:00.000Z')
+    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.cityCounts).toEqual({ 宜蘭縣: 1, 臺北市: 2 })
   })
 
-  it('should carry the timestamps through unchanged', () => {
-    const result = buildMeta([buildHotel()], '2026-08-21T14:30:00+08:00', '2026-08-21T03:00:00.000Z')
+  it('should count hotels per township across two townships of one county', () => {
+    const hotels = [
+      buildHotel(),
+      buildHotel({ id: 'b', town: '五結鄉' }),
+      buildHotel({ id: 'c', town: '五結鄉' }),
+    ]
 
-    expect(result.openDataUpdateTime).toBe('2026-08-21T14:30:00+08:00')
-    expect(result.scrapedAt).toBe('2026-08-21T03:00:00.000Z')
+    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+
+    expect(result.townCounts).toEqual({ '宜蘭縣|礁溪鄉': 1, '宜蘭縣|五結鄉': 2 })
+  })
+
+  it('should carry the timestamps through unchanged', () => {
+    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+
+    expect(result.openDataUpdateTime).toBe(OPEN_DATA_UPDATE_TIME)
+    expect(result.scrapedAt).toBe(SCRAPED_AT)
+  })
+
+  it('should carry the pipeline commit through unchanged', () => {
+    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+
+    expect(result.pipelineCommit).toBe(PIPELINE_COMMIT)
+  })
+
+  it('should count how many hotels matched through each join layer', () => {
+    const hotels = [
+      buildHotel({ id: 'a', matchLayer: 1 }),
+      buildHotel({ id: 'b', matchLayer: 1 }),
+      buildHotel({ id: 'c', matchLayer: 2 }),
+      buildHotel({ id: 'd', matchLayer: 3 }),
+      buildHotel({ id: 'e', matched: false, matchLayer: null }),
+    ]
+
+    const result = buildMeta(hotels, OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
+
+    expect(result.matchedByLayer).toEqual({ nameCityTown: 2, nameCity: 1, phone: 1 })
   })
 
   it('should carry tolerated coverage gaps through into meta', () => {
     const gaps = [{ city: '澎湖縣', town: '馬公市', kind: 'bnb' as const, missing: ['遺失旅宿'] }]
 
-    const result = buildMeta(
-      [buildHotel()],
-      '2026-08-21T14:30:00+08:00',
-      '2026-08-21T03:00:00.000Z',
-      gaps,
-    )
+    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT, gaps)
 
     expect(result.toleratedCoverageGaps).toEqual(gaps)
   })
 
   it('should omit tolerated coverage gaps when none were reported', () => {
-    const result = buildMeta([buildHotel()], '2026-08-21T14:30:00+08:00', '2026-08-21T03:00:00.000Z')
+    const result = buildMeta([buildHotel()], OPEN_DATA_UPDATE_TIME, SCRAPED_AT, PIPELINE_COMMIT)
 
     expect(result.toleratedCoverageGaps).toBeUndefined()
   })

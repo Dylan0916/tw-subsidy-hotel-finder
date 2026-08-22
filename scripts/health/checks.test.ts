@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { HotelDetail, Meta } from '../../lib/types'
-import { checkHealth } from './checks'
+import { checkHealth, MIN_TOWN_COUNT_FOR_EMPTY_GATE } from './checks'
 
 function buildHotel(index: number, matched: boolean): HotelDetail {
   return {
@@ -27,6 +27,7 @@ function buildHotel(index: number, matched: boolean): HotelDetail {
     isOffshore: false,
     parkingSpaces: 0,
     matched,
+    matchLayer: matched ? 1 : null,
   }
 }
 
@@ -34,7 +35,11 @@ function buildHotels(total: number, unmatched: number): HotelDetail[] {
   return Array.from({ length: total }, (_, index) => buildHotel(index, index >= unmatched))
 }
 
-function buildMeta(totalHotels: number, cityCounts: Record<string, number> = {}): Meta {
+function buildMeta(
+  totalHotels: number,
+  cityCounts: Record<string, number> = {},
+  townCounts: Record<string, number> = {},
+): Meta {
   return {
     scrapedAt: '2026-08-20T03:00:00.000Z',
     openDataUpdateTime: '2026-08-20T14:30:00+08:00',
@@ -42,6 +47,9 @@ function buildMeta(totalHotels: number, cityCounts: Record<string, number> = {})
     matchedCount: totalHotels,
     unmatchedCount: 0,
     cityCounts,
+    townCounts,
+    matchedByLayer: { nameCityTown: totalHotels, nameCity: 0, phone: 0 },
+    pipelineCommit: 'a1b2c3d4e5f6',
   }
 }
 
@@ -170,6 +178,47 @@ describe('checkHealth', () => {
     const hotels = buildHotels(10, 0)
 
     const result = checkHealth(hotels, null)
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should fail and name the township when it had at least the floor count previously and is now empty', () => {
+    const previousMeta = buildMeta(1000, undefined, { '宜蘭縣|礁溪鄉': 5, '宜蘭縣|五結鄉': 995 })
+    const hotels = buildHotels(995, 0).map((hotel) => ({ ...hotel, town: '五結鄉' }))
+
+    const result = checkHealth(hotels, previousMeta)
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('宜蘭縣礁溪鄉')
+    expect(result.failures.join(' ')).toContain('5')
+  })
+
+  it('should not fail this gate when the emptied township was under the floor', () => {
+    expect(MIN_TOWN_COUNT_FOR_EMPTY_GATE).toBe(3)
+
+    const previousMeta = buildMeta(1000, undefined, { '宜蘭縣|礁溪鄉': 2, '宜蘭縣|五結鄉': 998 })
+    const hotels = buildHotels(998, 0).map((hotel) => ({ ...hotel, town: '五結鄉' }))
+
+    const result = checkHealth(hotels, previousMeta)
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should not fail this gate when a township merely shrinks rather than emptying out', () => {
+    const previousMeta = buildMeta(1000, undefined, { '宜蘭縣|礁溪鄉': 100 })
+    const hotels = buildHotels(40, 0)
+
+    const result = checkHealth(hotels, previousMeta)
+
+    expect(result.failures.join(' ')).not.toContain('鄉鎮市區家數掉到 0')
+  })
+
+  it('should not fail this gate when the previous meta predates the townCounts field', () => {
+    const fullPreviousMeta = buildMeta(1000, undefined, { '宜蘭縣|礁溪鄉': 5 })
+    const { townCounts: _omitted, ...legacyMeta } = fullPreviousMeta
+    const hotels = buildHotels(1000, 0)
+
+    const result = checkHealth(hotels, legacyMeta as Meta)
 
     expect(result.ok).toBe(true)
   })

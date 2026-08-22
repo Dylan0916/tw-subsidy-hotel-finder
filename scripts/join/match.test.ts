@@ -80,6 +80,36 @@ describe('joinHotels', () => {
     expect(result[0]!.lat).toBe(25.0540668)
   })
 
+  it('should report layer 1 when name, city and town all match', () => {
+    const result = joinHotels([buildScraped()], [buildOpenData()])
+
+    expect(result[0]!.matchLayer).toBe(1)
+  })
+
+  it('should report layer 2 when only name and city match', () => {
+    const openData = buildOpenData({ town: '大同區' })
+
+    const result = joinHotels([buildScraped()], [openData])
+
+    expect(result[0]!.matchLayer).toBe(2)
+  })
+
+  it('should report layer 3 when only the phone number matches', () => {
+    const openData = buildOpenData({ name: '晶華大飯店' })
+
+    const result = joinHotels([buildScraped()], [openData])
+
+    expect(result[0]!.matchLayer).toBe(3)
+  })
+
+  it('should report a null match layer when nothing matches', () => {
+    const scraped = buildScraped({ name: '不存在旅宿', tel: [] })
+
+    const result = joinHotels([scraped], [buildOpenData()])
+
+    expect(result[0]!.matchLayer).toBeNull()
+  })
+
   it('should take the id from open data when matched', () => {
     const result = joinHotels([buildScraped()], [buildOpenData()])
 

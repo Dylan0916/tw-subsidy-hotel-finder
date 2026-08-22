@@ -4,6 +4,12 @@ export const MAX_UNMATCHED_RATIO = 0.05
 export const MAX_SHRINK_RATIO = 0.2
 export const MAX_MISSING_COORDS_RATIO = 0.05
 
+/**
+ * 鄉鎮層級守門員的觸發門檻。低於此門檻的鄉鎮（例如只有 1、2 家）掉到 0 很可能是
+ * 真的沒有旅宿參與了，每天都可能發生，不該被當成異常警報。
+ */
+export const MIN_TOWN_COUNT_FOR_EMPTY_GATE = 3
+
 export type HealthResult = {
   ok: boolean
   failures: string[]
@@ -84,6 +90,37 @@ export function checkHealth(
         .map(([city, previousCount]) => `${city}（原 ${previousCount} 家）`)
         .join('、')
       failures.push(`以下縣市家數掉到 0，可能是暫時性查詢失敗而非真的沒有參與旅宿：${detail}`)
+    }
+  }
+
+  // 縣市層級的守門員抓不到「單一鄉鎮無聲清空」：官網對某個 (city, town, kind)
+  // 回傳 200 但內容是錯誤頁或空表格時，rawCount 與 parsedCount 都是 0，
+  // 三個爬取階段的守門員（截斷、掉列、空行政區清單）都不會發現，因為一個
+  // 鄉鎮真的沒有參與旅宿本來就合法。該縣市的總數只是小幅下降，遠低於縮減
+  // 檢查與上面的縣市守門員的觸發門檻，但 data/city/{city}.json 仍會被覆寫成
+  // 少了該鄉鎮的版本。previousMeta.townCounts 在此欄位加入之前產生的
+  // meta.json 不會有，缺此欄位時直接跳過，避免把舊資料的缺欄位誤判成異常。
+  if (previousMeta !== null && previousMeta.townCounts !== undefined) {
+    const currentTownCounts: Record<string, number> = {}
+
+    for (const hotel of hotels) {
+      const key = `${hotel.city}|${hotel.town}`
+      currentTownCounts[key] = (currentTownCounts[key] ?? 0) + 1
+    }
+
+    const emptiedTowns = Object.entries(previousMeta.townCounts).filter(
+      ([townKey, previousCount]) =>
+        previousCount >= MIN_TOWN_COUNT_FOR_EMPTY_GATE && (currentTownCounts[townKey] ?? 0) === 0,
+    )
+
+    if (emptiedTowns.length > 0) {
+      const detail = emptiedTowns
+        .map(([townKey, previousCount]) => {
+          const [city = '', town = ''] = townKey.split('|')
+          return `${city}${town}（原 ${previousCount} 家）`
+        })
+        .join('、')
+      failures.push(`以下鄉鎮市區家數掉到 0，可能是暫時性查詢失敗而非真的沒有參與旅宿：${detail}`)
     }
   }
 

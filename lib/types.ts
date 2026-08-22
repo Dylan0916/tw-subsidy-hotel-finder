@@ -75,6 +75,12 @@ export type HotelDetail = {
   parkingSpaces: number
   /** join 是否成功。false 代表無經緯度，不上地圖。 */
   matched: boolean
+  /**
+   * 比對命中的層級：1 = 名稱+縣市+鄉鎮、2 = 名稱+縣市（鄉鎮不同）、
+   * 3 = 電話號碼。未命中為 null。層級越高代表比對依據越弱，
+   * 弱依據下 open data 的地址（因而地圖座標）與官網回報的鄉鎮可能不一致。
+   */
+  matchLayer: 1 | 2 | 3 | null
 }
 
 /** 首次載入的輕量索引 */
@@ -113,6 +119,15 @@ export type Meta = {
   matchedCount: number
   unmatchedCount: number
   cityCounts: Record<string, number>
+  /**
+   * 每個鄉鎮市區的家數，鍵為 `${city}|${town}`。供健康檢查的鄉鎮層級守門員
+   * 比對用，抓縣市層級守門員抓不到的單一鄉鎮無聲清空。
+   */
+  townCounts: Record<string, number>
+  /** 三層比對各命中多少家，供稽核比對強度分布 */
+  matchedByLayer: { nameCityTown: number; nameCity: number; phone: number }
+  /** 產出本次資料的 git commit hash。git 不可用時為空字串。 */
+  pipelineCommit: string
   /** 沒有觸發 CoverageGapError、但仍記錄下來的少量覆蓋率缺漏。沒有缺漏時省略此欄位。 */
   toleratedCoverageGaps?: ToleratedCoverageGap[]
 }

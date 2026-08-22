@@ -1,6 +1,6 @@
 import type { Kind, ScrapedHotel } from '../../lib/types'
 import { mapWithConcurrency } from '../util/concurrency'
-import { withRetry } from '../util/retry'
+import { HttpError, withRetry } from '../util/retry'
 import { CITIES, parseDistricts } from './districts'
 import { countRowCandidates, parseListing } from './parse'
 import { buildCoverTerms, findMissingNames } from './subdivide'
@@ -25,8 +25,9 @@ const KINDS: readonly Kind[] = ['hotel', 'bnb']
 
 // TODO: 專案有公開的 repository remote 之後，在這裡補上原始碼網址，讓站方能找到聯絡管道。
 // HTTP header 值必須是 ASCII，中文字元會讓 fetch 在建立 Headers 時直接丟出 TypeError，
-// 因此這裡改用英文描述。
-const USER_AGENT =
+// 因此這裡改用英文描述。這個限制曾經造成三次實跑才發現的問題，
+// 見 crawl.test.ts 的 ASCII 斷言測試。
+export const USER_AGENT =
   "tw-accommodation-subsidy-finder/1.0 (unofficial aggregator of the Tourism Administration's published subsidy-hotel participation list; runs once per day; reads public pages only)"
 
 export type Fetcher = (url: string, body: URLSearchParams) => Promise<string>
@@ -134,7 +135,7 @@ export function createHttpFetcher(delayMs: number): Fetcher {
       })
 
       if (!response.ok) {
-        throw new Error(`${url} 回應 ${response.status}`)
+        throw new HttpError(response.status, `${url} 回應 ${response.status}`)
       }
 
       return response.text()

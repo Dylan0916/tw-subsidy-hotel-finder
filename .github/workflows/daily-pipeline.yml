@@ -1,9 +1,15 @@
 name: daily-pipeline
 
 on:
-  schedule:
-    # 03:00 UTC = 台灣時間 11:00，晚於 open data 的每日更新
-    - cron: '0 3 * * *'
+  # 排程目前刻意關閉。合併這個分支不該是「開始每天打政府網站」的動作，
+  # 因為這個排程從來沒有真的執行過。啟用前必須先做兩件事：
+  # 1. 把本 repository 的網址補進 scripts/scrape/crawl.ts 的 USER_AGENT，
+  #    讓官網站方從 log 找得到聯絡管道（目前這裡沒有 remote，補不了）。
+  # 2. 用 workflow_dispatch 手動觸發一次，確認整條流程能跑通。
+  # 兩件事都完成後，把下面的 schedule 區塊取消註解即可。
+  # schedule:
+  #   # 03:00 UTC = 台灣時間 11:00，晚於 open data 的每日更新
+  #   - cron: '0 3 * * *'
   workflow_dispatch:
 
 # 需要寫入權限才能把更新後的 data/ commit 回 repo

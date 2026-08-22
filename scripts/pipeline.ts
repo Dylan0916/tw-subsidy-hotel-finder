@@ -10,6 +10,30 @@ const DATA_DIR = 'data'
 const CONCURRENCY = 3
 const DELAY_MS = 300
 
+/**
+ * 讀出產出本次資料的 git commit hash，讓 meta.json 能標示是哪份程式碼跑出來的。
+ * git 不可用（例如 CI 環境沒裝，或不是在 git repo 裡跑）時退回空字串，
+ * 不能讓這個附加資訊的失敗拖垮整個 job。
+ */
+async function getPipelineCommit(): Promise<string> {
+  try {
+    const proc = Bun.spawn(['git', 'rev-parse', 'HEAD'], {
+      stdout: 'pipe',
+      stderr: 'ignore',
+    })
+    const output = await new Response(proc.stdout).text()
+    const exitCode = await proc.exited
+
+    if (exitCode !== 0) {
+      return ''
+    }
+
+    return output.trim()
+  } catch {
+    return ''
+  }
+}
+
 async function readPreviousMeta(): Promise<Meta | null> {
   const file = Bun.file(`${DATA_DIR}/meta.json`)
 
@@ -130,7 +154,8 @@ async function main(): Promise<void> {
 
   await pruneStaleCityFiles(new Set(byCity.keys()))
 
-  const meta = buildMeta(hotels, openData.updateTime, scrapedAt, toleratedCoverageGaps)
+  const pipelineCommit = await getPipelineCommit()
+  const meta = buildMeta(hotels, openData.updateTime, scrapedAt, pipelineCommit, toleratedCoverageGaps)
   await writeJson(`${DATA_DIR}/meta.json`, meta)
 
   console.log(

@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
+import { HttpError } from '../util/retry'
 import { CITIES } from './districts'
 import {
   RESULT_LIMIT,
   MAX_MISSING_COVERAGE_NAMES,
+  USER_AGENT,
   TruncatedResultError,
   EmptyDistrictListError,
   DroppedRowError,
@@ -10,6 +12,7 @@ import {
   SubdivisionUnavailableError,
   crawlAll,
   crawlQuery,
+  createHttpFetcher,
 } from './crawl'
 
 const EDGE_CASES = await Bun.file('tests/fixtures/listing-edge-cases.html').text()
@@ -585,5 +588,75 @@ describe('crawlAll subdivision', () => {
     })
 
     expect(called).toBe(false)
+  })
+})
+
+describe('USER_AGENT', () => {
+  it('should contain only printable ASCII characters', () => {
+    // HTTP header 值必須是 ASCII；中文字元曾讓 fetch 在建立 Headers 時
+    // 直接丟出 TypeError，導致三次實跑才發現。這個斷言在下一次犯同樣的錯時
+    // 會在 CI 就變紅，不用等到打正式站才發現。
+    expect(USER_AGENT).toMatch(/^[\x20-\x7E]+$/)
+  })
+})
+
+describe('createHttpFetcher', () => {
+  const originalFetch = globalThis.fetch
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  it('should send a POST request with the form-urlencoded content type', async () => {
+    let capturedInit: RequestInit | undefined
+
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      capturedInit = init
+      return new Response('ok')
+    }) as unknown as typeof fetch
+
+    const fetcher = createHttpFetcher(0)
+    await fetcher('https://example.invalid', new URLSearchParams({ a: '1' }))
+
+    expect(capturedInit?.method).toBe('POST')
+    expect((capturedInit?.headers as Record<string, string>)['Content-Type']).toBe(
+      'application/x-www-form-urlencoded',
+    )
+  })
+
+  it('should throw a non-retryable HttpError on a non-ok response', async () => {
+    let calls = 0
+
+    globalThis.fetch = (async () => {
+      calls += 1
+      return new Response('forbidden', { status: 403 })
+    }) as unknown as typeof fetch
+
+    const fetcher = createHttpFetcher(0)
+    const promise = fetcher('https://example.invalid', new URLSearchParams())
+
+    await expect(promise).rejects.toBeInstanceOf(HttpError)
+    // 403 不可重試，只該打一次，這正是 fix 5 防的三倍打站問題
+    expect(calls).toBe(1)
+  })
+
+  it('should retry a failing request through withRetry until it succeeds', async () => {
+    let calls = 0
+
+    globalThis.fetch = (async () => {
+      calls += 1
+
+      if (calls < 2) {
+        return new Response('server error', { status: 500 })
+      }
+
+      return new Response('ok')
+    }) as unknown as typeof fetch
+
+    const fetcher = createHttpFetcher(0)
+    const result = await fetcher('https://example.invalid', new URLSearchParams())
+
+    expect(result).toBe('ok')
+    expect(calls).toBe(2)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { MAX_ATTEMPTS, withRetry } from './retry'
+import { HttpError, MAX_ATTEMPTS, withRetry } from './retry'
 
 describe('withRetry', () => {
   it('should return the result without retrying when the first attempt succeeds', async () => {
@@ -71,5 +71,50 @@ describe('withRetry', () => {
 
     await expect(promise).rejects.toThrow('timeout')
     expect(calls).toBe(2)
+  })
+
+  it('should attempt a 4xx error other than 429 only once', async () => {
+    let calls = 0
+
+    const promise = withRetry(
+      async () => {
+        calls += 1
+        throw new HttpError(403, '官網回應 403')
+      },
+      { backoffMs: 0 },
+    )
+
+    await expect(promise).rejects.toThrow('官網回應 403')
+    expect(calls).toBe(1)
+  })
+
+  it('should retry a 429 up to the maximum number of attempts', async () => {
+    let calls = 0
+
+    const promise = withRetry(
+      async () => {
+        calls += 1
+        throw new HttpError(429, '官網回應 429')
+      },
+      { backoffMs: 0 },
+    )
+
+    await expect(promise).rejects.toThrow('官網回應 429')
+    expect(calls).toBe(MAX_ATTEMPTS)
+  })
+
+  it('should retry a 500 up to the maximum number of attempts', async () => {
+    let calls = 0
+
+    const promise = withRetry(
+      async () => {
+        calls += 1
+        throw new HttpError(500, '官網回應 500')
+      },
+      { backoffMs: 0 },
+    )
+
+    await expect(promise).rejects.toThrow('官網回應 500')
+    expect(calls).toBe(MAX_ATTEMPTS)
   })
 })

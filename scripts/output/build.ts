@@ -59,12 +59,24 @@ export function buildMeta(
   hotels: readonly HotelDetail[],
   openDataUpdateTime: string,
   scrapedAt: string,
+  pipelineCommit: string,
   toleratedCoverageGaps: readonly ToleratedCoverageGap[] = [],
 ): Meta {
   const cityCounts: Record<string, number> = {}
+  const townCounts: Record<string, number> = {}
+  const matchedByLayer = { nameCityTown: 0, nameCity: 0, phone: 0 }
 
   for (const hotel of hotels) {
     cityCounts[hotel.city] = (cityCounts[hotel.city] ?? 0) + 1
+    townCounts[`${hotel.city}|${hotel.town}`] = (townCounts[`${hotel.city}|${hotel.town}`] ?? 0) + 1
+
+    if (hotel.matchLayer === 1) {
+      matchedByLayer.nameCityTown += 1
+    } else if (hotel.matchLayer === 2) {
+      matchedByLayer.nameCity += 1
+    } else if (hotel.matchLayer === 3) {
+      matchedByLayer.phone += 1
+    }
   }
 
   const matchedCount = hotels.filter((hotel) => hotel.matched).length
@@ -76,6 +88,9 @@ export function buildMeta(
     matchedCount,
     unmatchedCount: hotels.length - matchedCount,
     cityCounts,
+    townCounts,
+    matchedByLayer,
+    pipelineCommit,
     // 沒有缺漏時省略此欄位，避免每天的 meta.json 都多一個空陣列
     ...(toleratedCoverageGaps.length > 0 ? { toleratedCoverageGaps: [...toleratedCoverageGaps] } : {}),
   }
