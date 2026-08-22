@@ -3272,6 +3272,300 @@ git commit -m "ci: 加入每日排程 pipeline，無變動時不產生 commit"
 
 ---
 
+---
+
+### Task 15: 名稱切分，突破 100 筆上限
+
+實際執行 Task 13 時守門員在 `臺南市中西區 (bnb)` 響了，證明「縣市 × 行政區 × 業別」不夠細。
+掃描全部 432 個 (行政區, 業別) 組合後確認**恰好 6 個組合被截斷，全部是民宿**：
+臺南市中西區、屏東縣恆春鎮、臺東縣臺東市、花蓮縣吉安鄉、花蓮縣花蓮市、澎湖縣馬公市。
+
+**為什麼不需要遞迴。** 官網的 `TRA003002` 是**包含比對**（實測：查「民宿」在臺南市中西區回 21 筆，
+而可見的 100 家沒有一家名稱開頭是「民宿」），所以查詢詞會產生重疊的桶。關鍵性質是：
+參與名單是 open data registry 的子集，因此一個在該行政區 registry 裡只命中 N 家的詞，
+最多只能查回 N 家參與者。**只要每個詞的 registry 命中數 < 100，子查詢就不可能再爆 100。**
+上限取 90，遞迴邏輯整個不需要。
+
+**覆蓋必須被斷言，不能假設。** 被截斷的回應仍然給了 100 個真實的參與者名稱。
+切分完成後，那 100 個名稱每一個都必須至少被一個查詢詞找回來，否則代表
+「參與者都在 registry 裡」這個假設破了，job 必須失敗。這是整個設計最重要的一道檢查。
+
+**Files:**
+- Create: `scripts/scrape/subdivide.ts`
+- Test: `scripts/scrape/subdivide.test.ts`
+- Modify: `scripts/scrape/crawl.ts`
+- Test: `scripts/scrape/crawl.test.ts`
+
+**Interfaces:**
+- Consumes: `ScrapedHotel`、`Kind` from `lib/types.ts`
+- Produces:
+  - `MAX_TERM_REGISTRY_HITS = 90`
+  - `buildCoverTerms(names: readonly string[], maxHits?: number): string[]`
+  - `findMissingNames(expected: readonly string[], found: readonly string[]): string[]`
+  - `crawl.ts` 的 `CrawlQuery` 增加選用欄位 `term?: string`
+  - `crawl.ts` 的 `TruncatedResultError` 增加 `readonly names: string[]`
+  - `crawl.ts` 的 `crawlAll` options 增加 `nameUniverse?: (city: string, town: string) => readonly string[]`
+  - `CoverageGapError`，屬性 `query`、`missing: string[]`
+  - `SubdivisionUnavailableError`，屬性 `query`
+
+- [ ] **Step 1: 寫 subdivide 的失敗測試**
+
+建立 `scripts/scrape/subdivide.test.ts`：
+
+```ts
+import { describe, expect, it } from 'bun:test'
+import { MAX_TERM_REGISTRY_HITS, buildCoverTerms, findMissingNames } from './subdivide'
+
+describe('buildCoverTerms', () => {
+  it('should return no terms for an empty candidate list', () => {
+    const result = buildCoverTerms([])
+
+    expect(result).toEqual([])
+  })
+
+  it('should cover every candidate name with at least one term', () => {
+    const names = ['海景民宿', '山居小屋', '海邊小棧', '田中央']
+
+    const terms = buildCoverTerms(names)
+    const uncovered = names.filter((name) => !terms.some((term) => name.includes(term)))
+
+    expect(uncovered).toEqual([])
+  })
+
+  it('should prefer a shared substring over one term per name', () => {
+    const names = ['海景一館', '海景二館', '海景三館']
+
+    const terms = buildCoverTerms(names)
+
+    expect(terms.length).toBeLessThan(names.length)
+  })
+
+  it('should never emit a term whose candidate hit count reaches the limit', () => {
+    const names = Array.from({ length: 200 }, (_, index) => `海景民宿${index}`)
+
+    const terms = buildCoverTerms(names)
+    const overBroad = terms.filter(
+      (term) => names.filter((name) => name.includes(term)).length >= MAX_TERM_REGISTRY_HITS,
+    )
+
+    expect(overBroad).toEqual([])
+  })
+
+  it('should still cover names that share no substring with any other', () => {
+    const names = ['甲', '乙', '丙']
+
+    const terms = buildCoverTerms(names)
+    const uncovered = names.filter((name) => !terms.some((term) => name.includes(term)))
+
+    expect(uncovered).toEqual([])
+  })
+
+  it('should fall back to a whole name when every substring is too broad', () => {
+    const shared = Array.from({ length: 120 }, (_, index) => `共通${index}`)
+
+    const terms = buildCoverTerms([...shared, '共通'])
+    const uncovered = [...shared, '共通'].filter(
+      (name) => !terms.some((term) => name.includes(term)),
+    )
+
+    expect(uncovered).toEqual([])
+  })
+
+  it('should honour a caller-supplied hit limit', () => {
+    const names = ['海景一館', '海景二館', '海景三館']
+
+    const terms = buildCoverTerms(names, 2)
+    const overBroad = terms.filter(
+      (term) => names.filter((name) => name.includes(term)).length >= 2,
+    )
+
+    expect(overBroad).toEqual([])
+  })
+
+  it('should not return duplicate terms', () => {
+    const names = ['海景民宿', '海景旅店', '山居民宿']
+
+    const terms = buildCoverTerms(names)
+
+    expect(new Set(terms).size).toBe(terms.length)
+  })
+})
+
+describe('findMissingNames', () => {
+  it('should return nothing when every expected name was found', () => {
+    const result = findMissingNames(['甲民宿', '乙民宿'], ['乙民宿', '甲民宿', '丙民宿'])
+
+    expect(result).toEqual([])
+  })
+
+  it('should return the names that were not found', () => {
+    const result = findMissingNames(['甲民宿', '乙民宿'], ['甲民宿'])
+
+    expect(result).toEqual(['乙民宿'])
+  })
+
+  it('should return nothing for an empty expected list', () => {
+    const result = findMissingNames([], ['甲民宿'])
+
+    expect(result).toEqual([])
+  })
+})
+```
+
+- [ ] **Step 2: 執行測試確認失敗**
+
+Run: `bun test scripts/scrape/subdivide.test.ts`
+Expected: FAIL，錯誤訊息為找不到模組 `./subdivide`
+
+- [ ] **Step 3: 寫 subdivide 實作**
+
+建立 `scripts/scrape/subdivide.ts`：
+
+```ts
+/**
+ * 官網每次查詢硬性只回 100 筆。當「縣市 × 行政區 × 業別」仍然超過上限時，
+ * 再用旅宿名稱關鍵字把該組合切成更小的查詢。
+ *
+ * `TRA003002` 是包含比對而非開頭比對，所以查詢詞產生的是重疊的桶，
+ * 必須靠 union 後去重來組回完整結果。
+ *
+ * 為什麼不需要遞迴：參與名單是 open data registry 的子集，所以一個在該行政區
+ * registry 裡只命中 N 家的詞，最多只能查回 N 家參與者。只要每個詞的命中數
+ * 低於 100，子查詢就不可能再次觸發截斷。
+ */
+export const MAX_TERM_REGISTRY_HITS = 90
+
+/** 官網 TRA003002 欄位的 maxlength */
+const MAX_TERM_LENGTH = 10
+
+const CANDIDATE_TERM_LENGTHS: readonly number[] = [1, 2, 3]
+
+function buildCandidateTerms(
+  names: readonly string[],
+  maxHits: number,
+): Map<string, Set<number>> {
+  const candidates = new Map<string, Set<number>>()
+
+  names.forEach((name, index) => {
+    for (const length of CANDIDATE_TERM_LENGTHS) {
+      for (let start = 0; start + length <= name.length; start += 1) {
+        const term = name.slice(start, start + length)
+        const hits = candidates.get(term) ?? new Set<number>()
+        hits.add(index)
+        candidates.set(term, hits)
+      }
+    }
+  })
+
+  // 命中數達到上限的詞太寬，會讓子查詢自己再度被截斷
+  for (const [term, hits] of candidates) {
+    if (hits.size >= maxHits) {
+      candidates.delete(term)
+    }
+  }
+
+  return candidates
+}
+
+function pickBestTerm(
+  candidates: Map<string, Set<number>>,
+  uncovered: Set<number>,
+): string | null {
+  let best: string | null = null
+  let bestGain = 0
+
+  for (const [term, hits] of candidates) {
+    let gain = 0
+
+    for (const index of hits) {
+      if (uncovered.has(index)) {
+        gain += 1
+      }
+    }
+
+    if (gain > bestGain) {
+      bestGain = gain
+      best = term
+    }
+  }
+
+  return best
+}
+
+/**
+ * 挑出一組查詢詞，使每個候選名稱都至少被一個詞命中，且每個詞都不會太寬。
+ * 名稱本身若找不到任何夠窄的子字串，就用整個名稱當查詢詞。
+ */
+export function buildCoverTerms(
+  names: readonly string[],
+  maxHits: number = MAX_TERM_REGISTRY_HITS,
+): string[] {
+  if (names.length === 0) {
+    return []
+  }
+
+  const candidates = buildCandidateTerms(names, maxHits)
+  const uncovered = new Set(names.map((_, index) => index))
+  const terms: string[] = []
+
+  while (uncovered.size > 0) {
+    const term = pickBestTerm(candidates, uncovered)
+
+    if (term === null) {
+      break
+    }
+
+    terms.push(term)
+
+    for (const index of candidates.get(term) ?? []) {
+      uncovered.delete(index)
+    }
+
+    candidates.delete(term)
+  }
+
+  // 沒有任何夠窄子字串可用的名稱，直接用名稱本身查詢
+  for (const index of uncovered) {
+    const name = names[index] ?? ''
+
+    if (name !== '') {
+      terms.push(name.slice(0, MAX_TERM_LENGTH))
+    }
+  }
+
+  return [...new Set(terms)]
+}
+
+/** 回傳 expected 中沒有出現在 found 裡的名稱，用於斷言切分後的覆蓋完整 */
+export function findMissingNames(
+  expected: readonly string[],
+  found: readonly string[],
+): string[] {
+  const seen = new Set(found)
+
+  return expected.filter((name) => !seen.has(name))
+}
+```
+
+- [ ] **Step 4: 執行測試確認通過**
+
+Run: `bun test scripts/scrape/subdivide.test.ts`
+Expected: PASS，11 個測試全部通過
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/scrape/subdivide.ts scripts/scrape/subdivide.test.ts
+git commit -m "feat: 加入名稱切分的覆蓋詞計算，突破官網 100 筆上限"
+```
+
+- [ ] **Step 6: 把切分接進 crawl.ts**
+
+此步驟的細節由 controller 在 dispatch 時提供，因為它牽涉修改既有且已通過 review 的檔案。
+必須保留的既有行為：`RESULT_LIMIT` 為 100、比較運算子為 `>=`、`CKIND` 對應、
+去重鍵含業別、併發預設 3、delay 位於 fetcher。既有的 15 個 crawl 測試必須全數不修改而通過。
+
+
 ## 完成後的狀態
 
 - `data/index.json`、`data/city/*.json`、`data/meta.json` 已產出並進 repo。
