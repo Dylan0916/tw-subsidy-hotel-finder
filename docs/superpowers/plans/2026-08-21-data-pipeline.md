@@ -48,8 +48,22 @@
 
 - [ ] **Step 1: 初始化 Bun 專案**
 
+`bun init` 會覆寫 `.gitignore`，而 repo 現有的 `.gitignore` 帶有 `.env` 防護，
+必須先備份再還原。`bun init` 也會產生一支沒人使用的 `index.ts`，要刪掉。
+
 ```bash
+cp .gitignore .gitignore.bak
 bun init -y
+mv -f .gitignore.bak .gitignore
+rm -f index.ts
+```
+
+驗證 `.gitignore` 仍然擋得住 `.env`，且 `data/` 沒有被忽略：
+
+```bash
+grep -n "^\.env" .gitignore
+grep -n "data" .gitignore || echo "data/ 未被忽略，正確"
+git check-ignore -v .env && echo ".env 已被忽略，正確"
 ```
 
 - [ ] **Step 2: 安裝 fflate 並設定 package.json scripts**
@@ -319,6 +333,8 @@ export type HotelDetail = {
   promoRaw: string
   promoTags: PromoTag[]
   isOffshore: boolean
+  /** 車位數。open data 的 ParkingSpaces，是判斷有無停車位的主要依據。 */
+  parkingSpaces: number
   /** join 是否成功。false 代表無經緯度，不上地圖。 */
   matched: boolean
 }
@@ -358,9 +374,14 @@ Expected: 無錯誤輸出
 - [ ] **Step 9: Commit**
 
 ```bash
-git add package.json bun.lock tsconfig.json lib/types.ts tests/fixtures
+# 依 Bun 版本，lockfile 可能是 bun.lock 或 bun.lockb
+git add package.json tsconfig.json lib/types.ts tests/fixtures
+git add bun.lock bun.lockb 2>/dev/null || true
+git status --short
 git commit -m "chore: 建立 Bun 專案骨架、型別定義與官網 HTML fixtures"
 ```
+
+確認 `git status --short` 沒有列出 `index.ts` 或未預期的 `.gitignore` 變更。
 
 ---
 
@@ -2285,6 +2306,20 @@ describe('joinHotels', () => {
     expect(result[0]!.promoRaw).toBe(promoRaw)
   })
 
+  it('should carry the parking space count from open data', () => {
+    const result = joinHotels([buildScraped()], [buildOpenData()])
+
+    expect(result[0]!.parkingSpaces).toBe(200)
+  })
+
+  it('should default the parking space count to zero when unmatched', () => {
+    const scraped = buildScraped({ name: '不存在旅宿', tel: [] })
+
+    const result = joinHotels([scraped], [])
+
+    expect(result[0]!.parkingSpaces).toBe(0)
+  })
+
   it('should prefer the scraped phone numbers and fill in from open data when empty', () => {
     const scraped = buildScraped({ tel: [] })
 
@@ -2411,6 +2446,7 @@ function toDetail(scraped: ScrapedHotel, match: OpenDataHotel | null): HotelDeta
     promoRaw: scraped.promoRaw,
     promoTags: parsePromoTags(scraped.promoRaw),
     isOffshore: offshore,
+    parkingSpaces: match?.parkingSpaces ?? 0,
     matched: match !== null,
   }
 }
@@ -2428,7 +2464,7 @@ export function joinHotels(
 - [ ] **Step 4: 執行測試確認通過**
 
 Run: `bun test scripts/join/match.test.ts`
-Expected: PASS，20 個測試全部通過
+Expected: PASS，22 個測試全部通過
 
 - [ ] **Step 5: Commit**
 
@@ -2485,6 +2521,7 @@ function buildHotel(index: number, matched: boolean): HotelDetail {
     promoRaw: '',
     promoTags: [],
     isOffshore: false,
+    parkingSpaces: 0,
     matched,
   }
 }
@@ -2693,6 +2730,7 @@ function buildHotel(overrides: Partial<HotelDetail> = {}): HotelDetail {
     promoRaw: '',
     promoTags: [],
     isOffshore: false,
+    parkingSpaces: 0,
     matched: true,
     ...overrides,
   }
@@ -2742,14 +2780,20 @@ describe('toIndexEntry', () => {
     expect(result.hasPromo).toBe(false)
   })
 
-  it('should set hasParking from the facilities list', () => {
-    const result = toIndexEntry(buildHotel({ facilities: ['無線網路', '停車場'] }))
+  it('should set hasParking from the parking space count', () => {
+    const result = toIndexEntry(buildHotel({ parkingSpaces: 120, facilities: ['無線網路'] }))
 
     expect(result.hasParking).toBe(true)
   })
 
-  it('should set hasParking false when no parking facility is listed', () => {
-    const result = toIndexEntry(buildHotel({ facilities: ['無線網路'] }))
+  it('should fall back to the facilities list when the parking space count is zero', () => {
+    const result = toIndexEntry(buildHotel({ parkingSpaces: 0, facilities: ['無線網路', '停車場'] }))
+
+    expect(result.hasParking).toBe(true)
+  })
+
+  it('should set hasParking false when there are no spaces and no parking facility', () => {
+    const result = toIndexEntry(buildHotel({ parkingSpaces: 0, facilities: ['無線網路'] }))
 
     expect(result.hasParking).toBe(false)
   })
@@ -2832,8 +2876,18 @@ import type { HotelDetail, IndexEntry, Meta } from '../../lib/types'
 
 const PARKING_KEYWORDS: readonly string[] = ['停車']
 
-function hasParking(facilities: readonly string[]): boolean {
-  return facilities.some((facility) =>
+/**
+ * 停車位判定以 open data 的 ParkingSpaces 為主要依據。
+ * 實測資料顯示 ServiceInfo 不含停車資訊（例如長榮鳳凰酒店 ParkingSpaces 為 120，
+ * ServiceInfo 卻只有「無線網路,自行車友善旅宿」），只看 facilities 會漏判。
+ * facilities 關鍵字保留為次要訊號，用於 ParkingSpaces 為 0 但設施欄有寫的情況。
+ */
+function hasParking(hotel: HotelDetail): boolean {
+  if (hotel.parkingSpaces > 0) {
+    return true
+  }
+
+  return hotel.facilities.some((facility) =>
     PARKING_KEYWORDS.some((keyword) => facility.includes(keyword)),
   )
 }
@@ -2856,7 +2910,7 @@ export function toIndexEntry(hotel: HotelDetail): IndexEntry {
     priceHigh: hotel.priceHigh,
     hasPromo: hotel.promoRaw.trim() !== '',
     isOffshore: hotel.isOffshore,
-    hasParking: hasParking(hotel.facilities),
+    hasParking: hasParking(hotel),
   }
 }
 
@@ -2902,7 +2956,7 @@ export function buildMeta(
 - [ ] **Step 4: 執行測試確認通過**
 
 Run: `bun test scripts/output/build.test.ts`
-Expected: PASS，12 個測試全部通過
+Expected: PASS，13 個測試全部通過
 
 - [ ] **Step 5: Commit**
 
