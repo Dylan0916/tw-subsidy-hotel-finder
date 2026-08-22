@@ -104,7 +104,7 @@ header**，瀏覽器會被 CORS 擋下。回應是 server-rendered HTML 而非 A
 | `TotalRooms` / `TotalCapacity` | 顯示 |
 | `Facilities` / `ServiceInfo` / `ParkingSpaces` | 設施篩選 |
 | `Images` | 卡片圖（稀疏，需 fallback） |
-| `WebsiteURL` / `ReservationURLs` / `MapURLs` | 外連 |
+| `WebsiteURL` / `MapURLs` | 外連。`ReservationURLs` 實測 4,105 家全空，是死欄位，不使用 |
 | `Telephones` | 補電話 |
 
 ### 3.3 Join 策略與實測命中率
@@ -337,7 +337,9 @@ const OFFSHORE_TOWNS: Array<[string, string]> = [
 
 ### 7.2 試算元件
 
-以 open data 的 `LowestPrice` 作為估算基準。輸入為「是否離島」、「住幾晚」、
+**已修正：改為由使用者輸入房價，預設帶入 `LowestPrice`。** 實測 4,021 家（98.0%）
+的 `LowestPrice` 已達或超過兩晚補助上限，以牌價計算對 98% 的旅宿會得到同一個
+常數，沒有資訊量。詳見 2026-08-22-frontend-design.md §8.1。輸入為「是否離島」、「住幾晚」、
 「是否有生日券」，輸出為折抵金額與估計實付金額。
 
 畫面上必須明確標示**這是以公告最低房價估算，實際房價依旅宿公告**。
@@ -365,7 +367,7 @@ const OFFSHORE_TOWNS: Array<[string, string]> = [
 ## 9. 地圖
 
 - Leaflet + OpenStreetMap raster 圖磚。免費，**必須標註 attribution**。
-- 3,000 至 3,500 個 pin 需要 `leaflet.markercluster`。
+- 實測 4,101 個 pin（4,105 家中 4 家無座標）需要 `leaflet.markercluster`。
 - 地圖範圍變動時以 bbox 重算清單。
 - 滑過卡片時 highlight 對應 pin，點 pin 時捲動到對應卡片。
 - 經緯度在 build 時就已存在 JSON 中，前端不呼叫任何 geocoding API。
@@ -379,8 +381,8 @@ module，方便抽換。
 | 路徑 | 用途 | 頁數 |
 | --- | --- | --- |
 | `/` | 全台總覽、活動說明、折抵試算器 | 1 |
-| `/city/[city]` | 主要介面：地圖 + 卡片清單 + 篩選 | 22 |
-| `/hotel/[id]` | 旅宿詳細頁，供搜尋引擎索引 | 約 4,105 |
+| `/city/[city]` | 主要介面：地圖 + 卡片清單 + 篩選 | 22（含雲林縣 0 家的空狀態頁） |
+| `/hotel/[id]` | 旅宿詳細頁，供搜尋引擎索引 | 4,105 |
 | `/about` | 資料來源、授權、免責聲明 | 1 |
 
 篩選狀態同步到 URL query string，方便分享與回訪。
@@ -450,7 +452,7 @@ module，方便抽換。
 | 風險 | 影響 | 緩解 |
 | --- | --- | --- |
 | 官網 HTML 改版 | 爬蟲壞掉 | 健康檢查 fail-fast，保留舊資料 |
-| 某行政區參與家數超過 100 | 資料不完整 | 守門員報錯（v1 只報錯，不自動細分） |
+| 某行政區參與家數超過 100 | 資料不完整 | 守門員報錯後執行名稱切分（已上線，見 §4.1） |
 | open data 名稱與官網不一致 | 少數旅宿無經緯度 | 多層 fallback，`matched: false` 仍收錄 |
 | OSM 圖磚流量政策 | 地圖被限速 | 圖磚 config 集中，可抽換 |
 | 照片稀疏 | 卡片不好看 | 無照片 fallback 版面 |
@@ -462,7 +464,10 @@ module，方便抽換。
   二晚住宿，且須連續入住使用」，未連住第二晚視為自願放棄。因此只住一晚只能拿
   第一晚金額。
 - 生日券是否限生日當月使用：官方 Q1-12 明訂不需要。
-- 訂房平台是否任一皆可：官方 Q1-4 明訂「透過非參與平台訂房者，不適用本活動」。
+- 訂房平台是否任一皆可：**原本的引用不完整。** 完整規則是「須入住活動專區公告參與
+  獎助活動之旅宿，並向**參與本活動之旅宿業者或訂房平台**訂房；透過非參與平台訂房者，
+  不適用本活動」。因此直接向有參加活動的旅宿訂房（電話、旅宿官網）也符合資格，
+  不限於核定平台。此為二手來源，官方 Q&A 頁面實測回 HTTP 404。
   核定平台共 8 家（易遊網、可樂旅遊、奧丁丁、東南旅遊、AsiaYo、GOMAJI、雄獅
   旅遊、HotelOnline）。**旅宿本身也必須有參加活動**，兩個條件都要成立。
 
