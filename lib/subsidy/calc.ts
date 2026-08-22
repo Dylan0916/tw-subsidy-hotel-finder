@@ -7,10 +7,12 @@
  * 生日券：上限 1200，每人限使用一晚。
  * 硬上限：同一房同一晚的折抵總額不得超過該晚實際房價。
  *
- * 前置條件（本函式不檢查，呼叫端必須負責）：
+ * 前置條件 1 與 2 本函式無法檢查，呼叫端必須負責。前置條件 3 本函式會擋下並拋錯。
+ *
  * 1. nights 只能是符合平日資格的晚數（週日至週四，不含國定假日及其連續假期）。
  * 2. 兩晚必須是連續入住的晚數。
- * 本函式只做金額計算，沒有日期參數，無法自行驗證上述兩點。
+ *    本函式只做金額計算，沒有日期參數，無法自行驗證這兩點。
+ * 3. nightlyRate 必須是正數。非正數會拋錯，因為靜靜算出 0 元折抵比拋錯更難發現。
  */
 const WEEKDAY_CAPS_GENERAL: readonly number[] = [800, 1200]
 const WEEKDAY_CAPS_OFFSHORE: readonly number[] = [1000, 1500]
@@ -95,6 +97,12 @@ function applyBirthdayVoucher(nights: NightBreakdown[]): NightBreakdown[] {
 }
 
 export function calcSubsidy(input: SubsidyInput): SubsidyBreakdown {
+  // 非正數房價視為程式錯誤而非使用者輸入錯誤。使用者輸入應先經過
+  // parseNightlyRate，UI 永不以 null 或 0 呼叫這裡。
+  if (!Number.isFinite(input.nightlyRate) || input.nightlyRate <= 0) {
+    throw new Error(`nightlyRate 必須是正數，收到 ${input.nightlyRate}`)
+  }
+
   const weekdayNights = buildWeekdayNights(input)
   const nights = input.hasBirthdayVoucher ? applyBirthdayVoucher(weekdayNights) : weekdayNights
 

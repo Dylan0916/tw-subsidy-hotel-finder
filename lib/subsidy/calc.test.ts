@@ -86,3 +86,17 @@ describe('calcSubsidy 生日券疊加', () => {
     expect(result.nights[0]!.birthdayDiscount).toBe(0)
   })
 })
+
+describe('calcSubsidy 房價邊界驗證', () => {
+  it('should throw on a non-positive rate rather than silently computing zero', () => {
+    expect(() =>
+      calcSubsidy({ nightlyRate: 0, isOffshore: false, nights: 1, hasBirthdayVoucher: false }),
+    ).toThrow()
+  })
+
+  it('should throw on a negative rate', () => {
+    expect(() =>
+      calcSubsidy({ nightlyRate: -1, isOffshore: false, nights: 1, hasBirthdayVoucher: false }),
+    ).toThrow()
+  })
+})
