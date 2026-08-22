@@ -1,11 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { HotelDetail, Meta } from '../types'
+import type { HotelDetail, IndexEntry, Meta } from '../types'
 
 const DATA_DIR = join(process.cwd(), 'data')
 
 let metaCache: Meta | null = null
 let hotelsCache: HotelDetail[] | null = null
+let indexCache: IndexEntry[] | null = null
 
 export function readMeta(): Meta {
   if (metaCache === null) {
@@ -40,4 +41,12 @@ export function readAllHotels(): HotelDetail[] {
  */
 export function readCityHotels(city: string): HotelDetail[] {
   return readAllHotels().filter((hotel) => hotel.city === city)
+}
+
+export function readIndex(): IndexEntry[] {
+  if (indexCache === null) {
+    indexCache = JSON.parse(readFileSync(join(DATA_DIR, 'index.json'), 'utf-8')) as IndexEntry[]
+  }
+
+  return indexCache
 }

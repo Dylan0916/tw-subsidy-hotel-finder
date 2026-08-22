@@ -10,6 +10,7 @@
     "test:coverage": "bun test --coverage",
     "typecheck": "tsc --noEmit",
     "dev": "next dev",
+    "prebuild": "bun run scripts/copy-data-to-public.ts",
     "build": "next build",
     "measure:build": "bun run scripts/measure-build-output.ts"
   },
