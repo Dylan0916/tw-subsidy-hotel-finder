@@ -6,7 +6,7 @@ import type { PromoTag } from '../types'
  * 這個解析一定會有漏抓與誤判，因為原文是業者自行填寫、含 emoji 與排版符號。
  * 因此 promoRaw 原文必須永遠保留並可在 UI 展開，標籤只用於篩選與快速掃視。
  */
-const TAG_PATTERNS: ReadonlyArray<{ tag: PromoTag; pattern: RegExp }> = [
+const TAG_PATTERNS = [
   { tag: '官網訂房限定', pattern: /官網|官方網站/ },
   {
     tag: '電話訂房限定',
@@ -26,7 +26,18 @@ const TAG_PATTERNS: ReadonlyArray<{ tag: PromoTag; pattern: RegExp }> = [
   { tag: '會員點數', pattern: /會員點數|紅利|回饋金|購物金/ },
   { tag: '贈禮', pattern: /好禮|贈品|小禮|禮物|伴手禮|紀念品/ },
   { tag: '體驗活動', pattern: /體驗|導覽|DIY|手作|遊程|生態/ },
-]
+] as const satisfies ReadonlyArray<{ tag: PromoTag; pattern: RegExp }>
+
+/** 可篩選的加碼優惠標籤，順序即 parsePromoTags 的輸出順序。 */
+export const PROMO_TAGS: readonly PromoTag[] = TAG_PATTERNS.map((entry) => entry.tag)
+
+/**
+ * PromoTag 新增成員但忘了加 pattern 時，這裡會編譯失敗。
+ * 少一個 pattern 的後果是那個標籤永遠解析不出來，而且沒有任何錯誤。
+ */
+type CoveredTag = (typeof TAG_PATTERNS)[number]['tag']
+type AssertNever<T extends never> = T
+type _EveryTagHasPattern = AssertNever<Exclude<PromoTag, CoveredTag>>
 
 export function parsePromoTags(promoRaw: string): PromoTag[] {
   if (promoRaw.trim() === '') {

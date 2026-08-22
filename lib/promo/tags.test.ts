@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { hasRealPromo, parsePromoTags } from './tags'
+import { hasRealPromo, parsePromoTags, PROMO_TAGS } from './tags'
 
 describe('parsePromoTags', () => {
   it('should return no tags for empty text', () => {
@@ -118,6 +118,24 @@ describe('parsePromoTags', () => {
     const result = parsePromoTags('園區導覽+傳統射箭體驗+踩高蹺體驗')
 
     expect(result).toContain('體驗活動')
+  })
+})
+
+describe('PROMO_TAGS', () => {
+  it('should expose every promo tag as a runtime list in parse order', () => {
+    expect(PROMO_TAGS).toEqual([
+      '官網訂房限定',
+      '電話訂房限定',
+      'LINE訂房',
+      'OTA不適用',
+      '第二晚加碼',
+      '免費延退',
+      '業者加碼補助',
+      '贈餐',
+      '會員點數',
+      '贈禮',
+      '體驗活動',
+    ])
   })
 })
 
