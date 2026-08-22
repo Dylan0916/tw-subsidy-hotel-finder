@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { calcSubsidy } from './calc'
+import { calcBirthdayOnly, calcSubsidy } from './calc'
 
 describe('calcSubsidy 平日住宿獎助', () => {
   it('should discount 800 on the first night in a general area', () => {
@@ -98,5 +98,33 @@ describe('calcSubsidy 房價邊界驗證', () => {
     expect(() =>
       calcSubsidy({ nightlyRate: -1, isOffshore: false, nights: 1, hasBirthdayVoucher: false }),
     ).toThrow()
+  })
+})
+
+describe('calcBirthdayOnly', () => {
+  it('should discount the birthday cap when the rate exceeds it', () => {
+    const result = calcBirthdayOnly(3000)
+
+    expect(result.totalDiscount).toBe(1200)
+    expect(result.totalPaid).toBe(1800)
+  })
+
+  it('should never discount more than the rate', () => {
+    const result = calcBirthdayOnly(900)
+
+    expect(result.totalDiscount).toBe(900)
+    expect(result.totalPaid).toBe(0)
+  })
+
+  it('should report zero weekday discount, because the weekday programme has ended', () => {
+    const result = calcBirthdayOnly(3000)
+
+    expect(result.nights).toHaveLength(1)
+    expect(result.nights[0]!.weekdayDiscount).toBe(0)
+    expect(result.nights[0]!.birthdayDiscount).toBe(1200)
+  })
+
+  it('should throw on a non-positive rate', () => {
+    expect(() => calcBirthdayOnly(0)).toThrow()
   })
 })

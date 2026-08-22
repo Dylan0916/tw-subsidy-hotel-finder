@@ -18,6 +18,10 @@
  *    兩個獎助的活動期間不同（平日 2026-09-01 至 11-30、生日券 2026-09-10 至
  *    12-31），呼叫端若不分辨，12 月的平日住宿會被錯誤地套上
  *    `min(nightlyRate, 800)` 的平日折抵，而那時平日住宿已經結束。
+ *    「零個平日晚數、但有一張生日券」的情境（實測活動期間有 22 個晚上屬於此類，
+ *    全部落在 12 月）請改用 `calcBirthdayOnly`，不要硬傳 `nights: 1` 給本函式，
+ *    否則會多算一筆平日折抵。分辨兩個活動期間、決定呼叫哪個函式的邏輯已收在
+ *    `lib/subsidy/stay.ts` 的 `calcStaySubsidy`。
  *
  * `payableNights === 0` 的情況必須由呼叫端短路，永遠不會傳進這裡：
  * `nights` 的型別是 `1 | 2`，編譯期已經排除 0，這裡只是把這件事寫清楚。
@@ -118,4 +122,31 @@ export function calcSubsidy(input: SubsidyInput): SubsidyBreakdown {
   const totalPaid = nights.reduce((sum, night) => sum + night.paid, 0)
 
   return { nights, totalDiscount, totalPaid }
+}
+
+/**
+ * 只有生日券可用的情境。實測活動期間有 22 個晚上屬於此類，全部落在 12 月，
+ * 因為平日住宿 11/30 結束而生日券 12/31 才結束。
+ *
+ * 不能用 calcSubsidy 表達：它的 nights 型別是 1 | 2 且一定會算平日折抵，
+ * 所以「零個平日晚數、但有一張生日券」在那個介面裡沒有寫法。硬傳 nights: 1
+ * 會多算一筆 12 月領不到的平日折抵。
+ */
+export function calcBirthdayOnly(nightlyRate: number): SubsidyBreakdown {
+  if (!Number.isFinite(nightlyRate) || nightlyRate <= 0) {
+    throw new Error(`nightlyRate 必須是正數，收到 ${nightlyRate}`)
+  }
+
+  const birthdayDiscount = Math.min(nightlyRate, BIRTHDAY_CAP)
+
+  const night: NightBreakdown = {
+    night: 1,
+    rate: nightlyRate,
+    weekdayDiscount: 0,
+    birthdayDiscount,
+    discount: birthdayDiscount,
+    paid: nightlyRate - birthdayDiscount,
+  }
+
+  return { nights: [night], totalDiscount: birthdayDiscount, totalPaid: night.paid }
 }
