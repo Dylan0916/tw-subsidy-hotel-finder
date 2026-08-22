@@ -19,12 +19,17 @@ export const WEEKDAY_WINDOW = { start: '2026-09-01', end: '2026-11-30' } as cons
 /** 生日券獎助：115/9/10 至 12/31 */
 export const BIRTHDAY_WINDOW = { start: '2026-09-10', end: '2026-12-31' } as const
 
-/** 官方公告排除的連假，兩個獎助共用 */
-const EXCLUDED_RANGES: ReadonlyArray<{ start: string; end: string }> = [
-  { start: '2026-09-25', end: '2026-09-28' }, // 中秋
-  { start: '2026-10-09', end: '2026-10-11' }, // 國慶
-  { start: '2026-10-24', end: '2026-10-26' }, // 臺灣光復節
-  { start: '2026-12-25', end: '2026-12-27' }, // 行憲紀念日
+/**
+ * 官方公告排除的連假，兩個獎助共用。export 出來給 UI 層（例如
+ * components/ProgrammeRules.tsx）推導顯示文字，避免另外維護一份日期清單
+ * 造成第二份真實來源。label 是假日名稱，直接放進資料而不是行末註解，
+ * 因為 UI 層需要在畫面上顯示假日名稱，行末註解無法被程式讀取。
+ */
+export const EXCLUDED_RANGES: ReadonlyArray<{ start: string; end: string; label: string }> = [
+  { start: '2026-09-25', end: '2026-09-28', label: '中秋' },
+  { start: '2026-10-09', end: '2026-10-11', label: '國慶' },
+  { start: '2026-10-24', end: '2026-10-26', label: '臺灣光復節' },
+  { start: '2026-12-25', end: '2026-12-27', label: '行憲紀念日' },
 ]
 
 /** 每人最多兩晚 */

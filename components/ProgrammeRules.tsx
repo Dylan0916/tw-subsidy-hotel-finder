@@ -1,13 +1,7 @@
-import { BIRTHDAY_WINDOW, WEEKDAY_WINDOW } from '@/lib/subsidy/eligible-nights'
+import { BIRTHDAY_WINDOW, EXCLUDED_RANGES, WEEKDAY_WINDOW } from '@/lib/subsidy/eligible-nights'
 
 type DateWindow = { readonly start: string; readonly end: string }
-
-const EXCLUDED_HOLIDAYS: readonly string[] = [
-  '9/25 至 9/28（中秋）',
-  '10/9 至 10/11（國慶）',
-  '10/24 至 10/26（臺灣光復節）',
-  '12/25 至 12/27（行憲紀念日）',
-]
+type ExcludedRange = { readonly start: string; readonly end: string; readonly label: string }
 
 /** 把 ISO 日期（YYYY-MM-DD）的月、日轉成不補零的顯示格式，可選擇是否帶年份 */
 function formatDate(isoDate: string, includeYear: boolean): string {
@@ -31,6 +25,15 @@ function formatWindow(window: DateWindow): string {
   const sameYear = window.start.slice(0, 4) === window.end.slice(0, 4)
 
   return `${formatDate(window.start, true)} 至 ${formatDate(window.end, !sameYear)}`
+}
+
+/**
+ * 把一筆排除連假格式化成頁面顯示用的文字，直接從 EXCLUDED_RANGES 推導。
+ * EXCLUDED_RANGES 同時也是 isEligibleNight 判斷資格用的那份資料，官方調整
+ * 連假日期時這裡會自動跟著變，不會出現頁面顯示與判斷邏輯各講各的情況。
+ */
+function formatExcludedRange(range: ExcludedRange): string {
+  return `${formatDate(range.start, false)} 至 ${formatDate(range.end, false)}（${range.label}）`
 }
 
 function WeekdayRules() {
@@ -64,12 +67,16 @@ function BirthdayRules() {
 }
 
 function CommonLimits() {
+  const excludedRanges = EXCLUDED_RANGES.map(formatExcludedRange).join('、')
+
   return (
     <section>
       <h3>共同限制</h3>
       <ul>
         <li>限平日，也就是週日至週四入住的晚數</li>
-        <li>不含以下連續假期：{EXCLUDED_HOLIDAYS.join('、')}</li>
+        <li>
+          不含以下連續假期，平日住宿與生日券兩個獎助皆適用：{excludedRanges}
+        </li>
         <li>每人身分證號限參與各活動一次</li>
         <li>同一房同一晚的折抵總額不得超過該晚實際房價</li>
       </ul>
