@@ -64,8 +64,10 @@ function collectOutputStats(dir: string): OutputStats {
 const { bytes, files, hotelHtml, hotelBytes, html } = collectOutputStats(out)
 const meta = readMeta()
 const expectedHotelPages = meta.totalHotels
+const cityKeys = Object.keys(meta.cityCounts)
+const cityCount = cityKeys.length
 
-console.log(`out/ 總大小：${(bytes / 1024 / 1024).toFixed(1)} MB`)
+console.log(`out/ 部署總量：${(bytes / 1024 / 1024).toFixed(1)} MB`)
 console.log(`out/ 檔案數：${files.toLocaleString('zh-TW')}`)
 console.log(`out/hotel/ HTML 頁數：${hotelHtml.toLocaleString('zh-TW')}`)
 console.log(`meta.totalHotels：${expectedHotelPages.toLocaleString('zh-TW')}`)
@@ -73,7 +75,6 @@ console.log(`meta.totalHotels：${expectedHotelPages.toLocaleString('zh-TW')}`)
 // 分子只取 out/hotel/ 淨重，不是整個 out/，避免縣市頁、data/ 等其他路由把每頁成本灌水。
 const perPage = hotelHtml > 0 ? hotelBytes / hotelHtml : 0
 console.log(`每個旅宿頁真實成本：${(perPage / 1024).toFixed(1)}KB（僅 out/hotel/ 淨重，不含其他路由攤提）`)
-console.log(`out/ 部署總量：${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
 if (hotelHtml !== expectedHotelPages) {
   console.error(
@@ -102,7 +103,7 @@ if (bytes > ESCALATION_BYTES) {
 // 縣市目錄在磁碟上是原文 UTF-8（例如 out/city/雲林縣），不是百分比編碼。
 // 這個逐一檢查排在總頁數關係式之前，因為少一個縣市頁一定也會讓總頁數對不上，
 // 若總頁數檢查先跑，錯誤訊息只會說「總數不符」而說不出是哪個縣市，診斷價值較低。
-const missingCityPages = Object.keys(meta.cityCounts).filter(
+const missingCityPages = cityKeys.filter(
   (city) => !existsSync(join(out, 'city', city, 'index.html')),
 )
 
@@ -111,7 +112,7 @@ if (missingCityPages.length > 0) {
   process.exit(1)
 }
 
-console.log(`縣市頁：${Object.keys(meta.cityCounts).length.toLocaleString('zh-TW')} 個全部存在`)
+console.log(`縣市頁：${cityCount.toLocaleString('zh-TW')} 個全部存在`)
 
 /**
  * Next.js 為靜態匯出附帶的 404 檔案。它們不是路由表裡的路由，
@@ -126,15 +127,17 @@ const NEXT_404_FILES: readonly string[] = [
 const realRoutePages = html - NEXT_404_FILES.filter((path) => existsSync(path)).length
 
 // 1（首頁）+ 縣市頁 + 旅宿頁 + 2（/subsidy 與 /about）
-const expectedRoutePages = 1 + Object.keys(meta.cityCounts).length + meta.totalHotels + 2
+const expectedRoutePages = 1 + cityCount + meta.totalHotels + 2
 
 console.log(`真實路由頁數：${realRoutePages.toLocaleString('zh-TW')}（預期 ${expectedRoutePages.toLocaleString('zh-TW')}）`)
 
 if (realRoutePages !== expectedRoutePages) {
   console.error(
     `真實路由頁數 ${realRoutePages.toLocaleString('zh-TW')} 與預期 ${expectedRoutePages.toLocaleString('zh-TW')} 不符。` +
-      `預期值是關係式算出來的（1 + ${Object.keys(meta.cityCounts).length.toLocaleString('zh-TW')} 個縣市 + ` +
-      `${meta.totalHotels.toLocaleString('zh-TW')} 家旅宿 + 2），不是寫死的數字。差額通常代表某類路由沒有產生。`,
+      `預期值是關係式算出來的（1 + ${cityCount.toLocaleString('zh-TW')} 個縣市 + ` +
+      `${meta.totalHotels.toLocaleString('zh-TW')} 家旅宿 + 2），不是寫死的數字。` +
+      `實際頁數比預期少代表某類路由沒有產生；實際頁數比預期多代表 out/ 有不該存在的頁面` +
+      `（例如殘留的舊 build 產物，或有人手動放了檔案進去）。`,
   )
   process.exit(1)
 }
