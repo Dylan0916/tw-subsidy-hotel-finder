@@ -1,0 +1,54 @@
+name: daily-pipeline
+
+on:
+  schedule:
+    # 03:00 UTC = 台灣時間 11:00，晚於 open data 的每日更新
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+# 需要寫入權限才能把更新後的 data/ commit 回 repo
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-pipeline
+  cancel-in-progress: false
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun test
+
+      # 這個排程會定期打政府網站。在此排程正式上線前，
+      # 請把 repository 網址補進 scripts/scrape/crawl.ts 的 USER_AGENT，
+      # 讓站方從 log 找得到聯絡管道。
+      - name: Run pipeline
+        run: bun run pipeline
+
+      - name: Commit updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --staged --quiet; then
+            echo "資料沒有變動，不產生 commit"
+            exit 0
+          fi
+          git commit -m "chore(data): 更新參與旅宿資料 $(date -u +%Y-%m-%d)"
+          git push
