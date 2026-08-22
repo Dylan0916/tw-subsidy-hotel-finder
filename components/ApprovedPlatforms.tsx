@@ -1,3 +1,5 @@
+import { OfficialAnnouncementLink } from '@/components/OfficialLink'
+
 const PLATFORMS: readonly string[] = [
   '易遊網',
   '可樂旅遊',
@@ -30,6 +32,7 @@ export function ApprovedPlatforms() {
         以上規則整理自二手來源，官方 Q&amp;A 頁面在本站抓取時回應 HTTP 404，
         因此未取得一手原文。訂房前請以交通部觀光署官網公告為準。
       </p>
+      <OfficialAnnouncementLink />
     </section>
   )
 }

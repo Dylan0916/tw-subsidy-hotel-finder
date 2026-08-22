@@ -37,3 +37,17 @@ export function CompactOfficialLink({ name }: { name: string }) {
     </a>
   )
 }
+
+/**
+ * 到官網的連結（無特定旅宿版）。供規則頁等沒有對應到單一旅宿的頁面使用，
+ * 不吃 `name`：spec §10.3 要求規則頁固定顯示「到觀光署官網查證」的連結，
+ * 頁面上多處寫「請以官網公告為準」卻沒有可點的連結，等於叫使用者自己去找，
+ * 違反這個頁面「帶使用者去官方查證，而不是取代官方」的立場。
+ */
+export function OfficialAnnouncementLink() {
+  return (
+    <a href={OFFICIAL_URL} target="_blank" rel="noopener noreferrer">
+      到交通部觀光署官網查看活動公告
+    </a>
+  )
+}

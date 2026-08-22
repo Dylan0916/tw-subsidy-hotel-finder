@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ApprovedPlatforms } from '@/components/ApprovedPlatforms'
+import { OfficialAnnouncementLink } from '@/components/OfficialLink'
 import { ProgrammeRules } from '@/components/ProgrammeRules'
 import { readMeta } from '@/lib/data/build-time'
 import { birthdayPhase, weekdayPhase } from '@/lib/subsidy/phase'
@@ -9,16 +10,29 @@ export const metadata = {
   description: '2026 年平日住宿及生日券獎助活動的規則、核定訂房平台，以及折抵試算。',
 }
 
+/**
+ * 讓漏掉的狀態在 typecheck 就爆：switch 窮盡所有 ProgrammePhase 後，
+ * default 分支的 phase 型別會被收斂成 never，之後若新增第四個狀態，
+ * 這裡會編譯失敗，而不是靜靜落入某個既有分支。
+ */
+function assertNeverPhase(phase: never): never {
+  throw new Error(`未處理的活動階段: ${String(phase)}`)
+}
+
 function phaseLabel(phase: ReturnType<typeof weekdayPhase>): string {
-  if (phase === 'not-started') {
-    return '尚未開始'
-  }
+  switch (phase) {
+    case 'not-started':
+      return '尚未開始'
 
-  if (phase === 'ended') {
-    return '已結束'
-  }
+    case 'ended':
+      return '已結束'
 
-  return '進行中'
+    case 'running':
+      return '進行中'
+
+    default:
+      return assertNeverPhase(phase)
+  }
 }
 
 export default function SubsidyPage() {
@@ -36,6 +50,7 @@ export default function SubsidyPage() {
         本站不對任何一家旅宿的補助資格做保證。是否參與活動、實際能不能折抵，
         請以交通部觀光署官網公告為準。
       </p>
+      <OfficialAnnouncementLink />
 
       <ProgrammeRules />
       <ApprovedPlatforms />

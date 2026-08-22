@@ -87,7 +87,7 @@ function CommonLimits() {
 export function ProgrammeRules() {
   return (
     <section>
-      <h2>補助規則</h2>
+      <h2>獎助辦法與限制</h2>
       <WeekdayRules />
       <BirthdayRules />
       <CommonLimits />
