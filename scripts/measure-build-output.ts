@@ -50,6 +50,9 @@ console.log(`out/ 檔案數：${files}`)
 console.log(`out/hotel/ HTML 頁數：${hotelHtml}`)
 console.log(`meta.totalHotels：${expectedHotelPages}`)
 
+const perPage = hotelHtml > 0 ? bytes / hotelHtml : 0
+console.log(`每個旅宿頁平均：${(perPage / 1024).toFixed(1)}KB（含共用 chunk 攤提）`)
+
 if (hotelHtml !== expectedHotelPages) {
   console.error(
     `out/hotel/ 的 HTML 頁數 ${hotelHtml} 與旅宿數 ${expectedHotelPages} 不一致，` +
