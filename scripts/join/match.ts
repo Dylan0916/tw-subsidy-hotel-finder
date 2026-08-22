@@ -2,9 +2,21 @@ import { parsePromoTags } from '../../lib/promo/tags'
 import { isOffshore } from '../../lib/subsidy/offshore'
 import type { HotelDetail, OpenDataHotel, ScrapedHotel } from '../../lib/types'
 
+export class DuplicateHotelIdError extends Error {
+  readonly name = 'DuplicateHotelIdError'
+  readonly id: string
+  readonly hotelNames: string[]
+
+  constructor(id: string, hotelNames: string[]) {
+    super(`重複的旅宿 ID: ${id} (旅宿: ${hotelNames.join(', ')})`)
+    this.id = id
+    this.hotelNames = hotelNames
+  }
+}
+
 /** 移除裝飾性字元，讓兩份政府資料的名稱可以對上 */
 export function normalizeName(name: string): string {
-  return name.replace(/[\s　()（）\-－—]/g, '')
+  return name.replace(/[\s　()（）\-－—–]/g, '')
 }
 
 export function normalizePhone(tel: string): string {
@@ -22,6 +34,20 @@ function buildIndexes(openData: readonly OpenDataHotel[]): Indexes {
   const byNameCity = new Map<string, OpenDataHotel>()
   const byPhone = new Map<string, OpenDataHotel>()
 
+  // 第一遍：計算每個電話號碼有幾個旅宿聲稱擁有它
+  const phoneClaimCount = new Map<string, number>()
+
+  for (const hotel of openData) {
+    for (const tel of hotel.tel) {
+      const phone = normalizePhone(tel)
+
+      if (phone !== '') {
+        phoneClaimCount.set(phone, (phoneClaimCount.get(phone) ?? 0) + 1)
+      }
+    }
+  }
+
+  // 第二遍：建立索引，但排除共享的電話號碼
   for (const hotel of openData) {
     const name = normalizeName(hotel.name)
 
@@ -37,7 +63,8 @@ function buildIndexes(openData: readonly OpenDataHotel[]): Indexes {
     for (const tel of hotel.tel) {
       const phone = normalizePhone(tel)
 
-      if (phone !== '' && !byPhone.has(phone)) {
+      // 只索引擁有者單一的電話號碼。共享的號碼會被排除，避免誤判為錯誤的旅宿
+      if (phone !== '' && phoneClaimCount.get(phone) === 1 && !byPhone.has(phone)) {
         byPhone.set(phone, hotel)
       }
     }
@@ -115,5 +142,22 @@ export function joinHotels(
 ): HotelDetail[] {
   const indexes = buildIndexes(openData)
 
-  return scraped.map((hotel) => toDetail(hotel, findMatch(hotel, indexes)))
+  const results = scraped.map((hotel) => toDetail(hotel, findMatch(hotel, indexes)))
+
+  // 檢查重複的 ID
+  const idToNames = new Map<string, string[]>()
+
+  for (const result of results) {
+    const names = idToNames.get(result.id) ?? []
+    names.push(result.name)
+    idToNames.set(result.id, names)
+  }
+
+  for (const [id, names] of idToNames) {
+    if (names.length > 1) {
+      throw new DuplicateHotelIdError(id, names)
+    }
+  }
+
+  return results
 }

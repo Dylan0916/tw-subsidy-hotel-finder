@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { OpenDataHotel, ScrapedHotel } from '../../lib/types'
-import { joinHotels, normalizeName, normalizePhone } from './match'
+import { DuplicateHotelIdError, joinHotels, normalizeName, normalizePhone } from './match'
 
 function buildScraped(overrides: Partial<ScrapedHotel> = {}): ScrapedHotel {
   return {
@@ -49,6 +49,12 @@ describe('normalizeName', () => {
     const result = normalizeName('天閣酒店（台北林森）')
 
     expect(result).toBe('天閣酒店台北林森')
+  })
+
+  it('should strip the en dash too', () => {
+    const result = normalizeName('天閣酒店–台北')
+
+    expect(result).toBe('天閣酒店台北')
   })
 })
 
@@ -209,5 +215,53 @@ describe('joinHotels', () => {
     const result = joinHotels([scraped], [buildOpenData()])
 
     expect(result[0]!.tel).toEqual(['(02)25238000'])
+  })
+
+  it('should not match on a shared phone number in the index', () => {
+    const openData1 = buildOpenData({ hotelId: 'Hotel_1', name: '晶華酒店' })
+    const openData2 = buildOpenData({ hotelId: 'Hotel_2', name: '晶華大飯店', tel: ['(02)25238000'] })
+    const scraped = buildScraped({ name: '未知旅宿', tel: ['(02)25238000'] })
+
+    const result = joinHotels([scraped], [openData1, openData2])
+
+    expect(result[0]!.matched).toBe(false)
+    expect(result[0]!.lat).toBeNull()
+    expect(result[0]!.lng).toBeNull()
+  })
+
+  it('should still match on a unique phone number', () => {
+    const openData = buildOpenData({ hotelId: 'Hotel_A63000000H_000123', tel: ['(02)25238000'] })
+    const scraped = buildScraped({ name: '未知旅宿', tel: ['(02)25238000'] })
+
+    const result = joinHotels([scraped], [openData])
+
+    expect(result[0]!.matched).toBe(true)
+    expect(result[0]!.lat).toBe(25.0540668)
+  })
+
+  it('should throw DuplicateHotelIdError when two unmatched hotels share the same identity', () => {
+    const scraped1 = buildScraped({ name: '重複旅宿', city: '臺北市', town: '中山區', kind: 'hotel', tel: [] })
+    const scraped2 = buildScraped({ name: '重複旅宿', city: '臺北市', town: '中山區', kind: 'hotel', tel: [] })
+
+    expect(() => {
+      joinHotels([scraped1, scraped2], [])
+    }).toThrow()
+  })
+
+  it('should include both hotel names in the DuplicateHotelIdError', () => {
+    const scraped1 = buildScraped({ name: '重複旅宿 (A)', city: '臺北市', town: '中山區', kind: 'hotel', tel: [] })
+    const scraped2 = buildScraped({ name: '重複旅宿（A）', city: '臺北市', town: '中山區', kind: 'hotel', tel: [] })
+
+    let thrownError: any
+
+    try {
+      joinHotels([scraped1, scraped2], [])
+    } catch (error) {
+      thrownError = error
+    }
+
+    expect(thrownError.hotelNames.length).toBe(2)
+    expect(thrownError.hotelNames).toContain('重複旅宿 (A)')
+    expect(thrownError.hotelNames).toContain('重複旅宿（A）')
   })
 })
