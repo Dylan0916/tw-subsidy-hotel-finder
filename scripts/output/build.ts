@@ -1,25 +1,8 @@
+import { FILTERABLE_FACILITIES } from '../../lib/filters/facilities'
 import { hasRealPromo } from '../../lib/promo/tags'
 import type { HotelDetail, IndexEntry, Meta, ToleratedCoverageGap } from '../../lib/types'
 
 const PARKING_KEYWORDS: readonly string[] = ['停車']
-
-/**
- * 開放給前端篩選的設施。從 44 種字彙裡挑出有足夠家數、且使用者會據此決定
- * 住哪裡的項目。括號內是實測家數。
- *
- * 停車不在此列，用 IndexEntry.hasParking，理由見該欄位的註解。
- */
-export const FILTERABLE_FACILITIES: readonly string[] = [
-  '自行車友善旅宿', // 2,105
-  '餐廳', // 1,041
-  '無障礙客房', // 656
-  '接送服務', // 566
-  '寵物友善旅宿', // 324
-  '兒童遊樂設施', // 274
-  '健身房', // 259
-  '游泳池', // 148
-  '溫泉設施', // 116
-]
 
 /**
  * 停車位判定以 open data 的 ParkingSpaces 為主要依據。
