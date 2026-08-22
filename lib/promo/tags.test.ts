@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { parsePromoTags } from './tags'
+import { hasRealPromo, parsePromoTags } from './tags'
 
 describe('parsePromoTags', () => {
   it('should return no tags for empty text', () => {
@@ -76,5 +76,91 @@ describe('parsePromoTags', () => {
     const b = parsePromoTags('不適用 Agoda，且限官網訂房')
 
     expect(a).toEqual(b)
+  })
+
+  it('should tag phone-only booking when stated as 限電話', () => {
+    const result = parsePromoTags('📌 訂房方式：\n• 限電話或傳訊訂房，不可使用訂房網站')
+
+    expect(result).toContain('電話訂房限定')
+  })
+
+  it('should tag OTA exclusion when the negation precedes the platform word', () => {
+    const result = parsePromoTags('📌 訂房方式：\n• 限電話或傳訊訂房，不可使用訂房網站')
+
+    expect(result).toContain('OTA不適用')
+  })
+
+  it('should tag late checkout when written as 延遲退房', () => {
+    const result = parsePromoTags('加碼禮遇｜悠享慢晨，13:00延遲退房')
+
+    expect(result).toContain('免費延退')
+  })
+
+  it('should tag a complimentary meal', () => {
+    const result = parsePromoTags('依房型人數提供自助式早餐。大廳全天候提供免費現磨咖啡與精緻小點心。')
+
+    expect(result).toContain('贈餐')
+  })
+
+  it('should tag member points', () => {
+    const result = parsePromoTags('平日入住1晚贈200點會員點數，平日入住2晚以上贈1000點會員點數')
+
+    expect(result).toContain('會員點數')
+  })
+
+  it('should tag a gift', () => {
+    const result = parsePromoTags('入住送精美神秘好禮，這趟台南行太划算')
+
+    expect(result).toContain('贈禮')
+  })
+
+  it('should tag an experience activity', () => {
+    const result = parsePromoTags('園區導覽+傳統射箭體驗+踩高蹺體驗')
+
+    expect(result).toContain('體驗活動')
+  })
+})
+
+describe('hasRealPromo', () => {
+  it('should reject an empty string', () => {
+    const result = hasRealPromo('')
+
+    expect(result).toBe(false)
+  })
+
+  it('should reject whitespace only', () => {
+    const result = hasRealPromo('   \n  ')
+
+    expect(result).toBe(false)
+  })
+
+  it('should reject an explicit none', () => {
+    const result = hasRealPromo('無')
+
+    expect(result).toBe(false)
+  })
+
+  it('should reject text that only restates the programme', () => {
+    const result = hasRealPromo('僅依照115國旅平日住宿獎助+生日券辦理')
+
+    expect(result).toBe(false)
+  })
+
+  it('should reject an unfilled form placeholder', () => {
+    const result = hasRealPromo('請輸入 115年國旅平日住宿獎助＋生日券 業者自提優惠方案')
+
+    expect(result).toBe(false)
+  })
+
+  it('should accept text that states an actual offer', () => {
+    const result = hasRealPromo('官網訂房 連續入住2晚以上 總價再九五折優惠')
+
+    expect(result).toBe(true)
+  })
+
+  it('should accept a short but real offer', () => {
+    const result = hasRealPromo('直接預訂贈送免費停車。')
+
+    expect(result).toBe(true)
   })
 })

@@ -47,6 +47,10 @@ export type PromoTag =
   | '第二晚加碼'
   | '免費延退'
   | '業者加碼補助'
+  | '贈餐'
+  | '會員點數'
+  | '贈禮'
+  | '體驗活動'
 
 /** 縣市詳細檔的單筆資料 */
 export type HotelDetail = {
