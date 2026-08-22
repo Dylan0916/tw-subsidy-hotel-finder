@@ -84,6 +84,19 @@ describe('crawlQuery', () => {
     }
   })
 
+  it('should name the query term in the message when a term sub-query is truncated', async () => {
+    const fetcher = async () => buildTruncatedHtml(RESULT_LIMIT)
+
+    try {
+      await crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'bnb', term: '民宿' })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(TruncatedResultError)
+      const truncation = error as TruncatedResultError
+      expect(truncation.message).toContain('民宿')
+    }
+  })
+
   it('should map the bnb kind to CKIND 2', async () => {
     let sent: URLSearchParams | null = null
     const fetcher = async (_url: string, body: URLSearchParams) => {
@@ -345,5 +358,86 @@ describe('crawlAll subdivision', () => {
       const gap = error as CoverageGapError
       expect(gap.missing).toContain('旅宿')
     }
+  })
+
+  it('should deduplicate repeated truncated names before listing them as missing', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '') {
+        // 被截斷的回應裡「旅宿甲」與「旅宿乙」各出現 50 次
+        return buildRowsHtml([
+          ...Array.from({ length: 50 }, () => '旅宿甲'),
+          ...Array.from({ length: 50 }, () => '旅宿乙'),
+        ])
+      }
+
+      // 切分詞完全查不回任何東西，兩個名稱都變成缺漏
+      return EMPTY_LISTING
+    }
+
+    try {
+      await crawlAll(fetcher, { concurrency: 2, nameUniverse: () => ['甲'] })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(CoverageGapError)
+      const gap = error as CoverageGapError
+
+      // 每個名稱在截斷回應裡各出現了 50 次，缺漏清單卻應該各自只列一次
+      expect(gap.missing).toHaveLength(2)
+      expect(gap.missing).toContain('旅宿甲')
+      expect(gap.missing).toContain('旅宿乙')
+    }
+  })
+
+  it('should never let subdivision push in-flight fetcher calls past the outer concurrency limit', async () => {
+    const OUTER_CONCURRENCY = 3
+    let active = 0
+    let peak = 0
+
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      active += 1
+      peak = Math.max(peak, active)
+
+      try {
+        // 讓事件迴圈有機會排入其他 worker，重疊才真的可能發生
+        await Bun.sleep(5)
+
+        if (url.includes('getCode')) {
+          return SINGLE_DISTRICT_JIAOXI
+        }
+
+        const term = body.get('TRA003002')
+
+        if (term === '甲') {
+          return buildRowsHtml(['甲店'])
+        }
+
+        if (term === '乙') {
+          return buildRowsHtml(['乙店'])
+        }
+
+        // 每個縣市的查詢都被截斷，全部組合都要進入切分
+        return buildRowsHtml([
+          ...Array.from({ length: 50 }, () => '甲店'),
+          ...Array.from({ length: 50 }, () => '乙店'),
+        ])
+      } finally {
+        active -= 1
+      }
+    }
+
+    await crawlAll(fetcher, {
+      concurrency: OUTER_CONCURRENCY,
+      nameUniverse: () => ['甲', '乙'],
+    })
+
+    // 切分階段用併發 1 序列化每個詞查詢，外層的 3 才是唯一該生效的上限；
+    // 若日後有人把切分併發接到外層 concurrency 或調高，這裡會抓到同時在飛超過 3 個請求。
+    expect(peak).toBeLessThanOrEqual(OUTER_CONCURRENCY)
   })
 })

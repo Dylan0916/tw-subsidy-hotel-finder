@@ -40,8 +40,11 @@ export class TruncatedResultError extends Error {
     readonly count: number,
     readonly names: string[],
   ) {
+    // 子查詢帶了名稱關鍵字時，訊息要點名是哪個詞造成截斷，
+    // 否則只看 log 的人沒辦法知道該去查哪個詞。沒有詞時維持原本的訊息不變。
+    const termInfo = query.term !== undefined ? `用查詢詞「${query.term}」` : ''
     super(
-      `查詢 ${query.city} ${query.town} (${query.kind}) 回傳 ${count} 筆，已達官網上限 ${RESULT_LIMIT}，資料仍被截斷`,
+      `查詢 ${query.city} ${query.town} (${query.kind}) ${termInfo}回傳 ${count} 筆，已達官網上限 ${RESULT_LIMIT}，資料仍被截斷`,
     )
     this.name = 'TruncatedResultError'
   }
@@ -218,10 +221,15 @@ async function subdivideTruncatedQuery(
   )
   const found = batches.flat()
 
-  const missing = findMissingNames(
-    truncation.names,
-    found.map((hotel) => hotel.name),
-  )
+  // 被截斷回應裡同一個名稱可能出現多次，去重後錯誤訊息才不會把同一個名稱重複列很多遍
+  const missing = [
+    ...new Set(
+      findMissingNames(
+        truncation.names,
+        found.map((hotel) => hotel.name),
+      ),
+    ),
+  ]
 
   if (missing.length > 0) {
     throw new CoverageGapError(query, missing)
