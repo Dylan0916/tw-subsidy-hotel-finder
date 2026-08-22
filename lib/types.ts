@@ -102,6 +102,18 @@ export type IndexEntry = {
   hasPromo: boolean
   isOffshore: boolean
   hasParking: boolean
+  /**
+   * 可篩選的設施子集，不是完整的 44 種。完整清單只有詳細頁需要，
+   * 而詳細頁會載入縣市檔。
+   *
+   * 停車位刻意不放這裡，用 hasParking。實測 999 家只在 facilities 寫「停車場」、
+   * 另有 548 家只有 parkingSpaces > 0，兩邊不重疊，只讀設施字串會漏掉 548 家。
+   */
+  fac: string[]
+  /** 加碼優惠標籤，與 HotelDetail.promoTags 相同 */
+  promoTags: PromoTag[]
+  /** 是否有照片。實測只有 1,251 家（30.5%）有，供「只看有照片」篩選。 */
+  hasImage: boolean
 }
 
 /**

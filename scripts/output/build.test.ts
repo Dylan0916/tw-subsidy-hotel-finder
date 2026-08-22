@@ -39,6 +39,8 @@ describe('toIndexEntry', () => {
     expect(Object.keys(result).sort()).toEqual(
       [
         'city',
+        'fac',
+        'hasImage',
         'hasParking',
         'hasPromo',
         'id',
@@ -49,19 +51,19 @@ describe('toIndexEntry', () => {
         'name',
         'priceHigh',
         'priceLow',
+        'promoTags',
         'stars',
         'town',
       ].sort(),
     )
   })
 
-  it('should not carry the promo raw text or tags into the index', () => {
+  it('should not carry the promo raw text into the index', () => {
     const hotel = buildHotel({ promoRaw: '限官網訂房', promoTags: ['官網訂房限定'] })
 
     const result = toIndexEntry(hotel) as Record<string, unknown>
 
     expect(result.promoRaw).toBeUndefined()
-    expect(result.promoTags).toBeUndefined()
   })
 
   it('should set hasPromo true when there is promo text', () => {
@@ -102,6 +104,48 @@ describe('buildIndex', () => {
     const result = buildIndex(hotels)
 
     expect(result).toHaveLength(2)
+  })
+
+  it('should carry only the filterable facilities into the index', () => {
+    const hotels = [
+      buildHotel({
+        facilities: ['無線網路', '溫泉設施', '寵物友善旅宿', 'AED'],
+      }),
+    ]
+
+    const index = buildIndex(hotels)
+
+    // 順序跟隨 FILTERABLE_FACILITIES 的宣告順序，不是輸入 facilities 的順序，
+    // 因為實作是 FILTERABLE_FACILITIES.filter(...)
+    expect(index[0]!.fac).toEqual(['寵物友善旅宿', '溫泉設施'])
+  })
+
+  it('should carry promo tags into the index', () => {
+    const hotels = [buildHotel({ promoTags: ['贈餐', '會員點數'] })]
+
+    const index = buildIndex(hotels)
+
+    expect(index[0]!.promoTags).toEqual(['贈餐', '會員點數'])
+  })
+
+  it('should report whether a hotel has any image', () => {
+    const hotels = [
+      buildHotel({ id: 'with', images: ['https://example.test/a.jpg'] }),
+      buildHotel({ id: 'without', images: [] }),
+    ]
+
+    const index = buildIndex(hotels)
+
+    expect(index[0]!.hasImage).toBe(true)
+    expect(index[1]!.hasImage).toBe(false)
+  })
+
+  it('should not report a promo when the text only restates the programme', () => {
+    const hotels = [buildHotel({ promoRaw: '僅依照115國旅平日住宿獎助+生日券辦理' })]
+
+    const index = buildIndex(hotels)
+
+    expect(index[0]!.hasPromo).toBe(false)
   })
 })
 
