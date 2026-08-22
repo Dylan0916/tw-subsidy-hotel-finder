@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'bun:test'
+import { CITIES } from './districts'
+import { RESULT_LIMIT, TruncatedResultError, crawlAll, crawlQuery } from './crawl'
+
+const EDGE_CASES = await Bun.file('tests/fixtures/listing-edge-cases.html').text()
+const DISTRICTS_YILAN = await Bun.file('tests/fixtures/districts-yilan.html').text()
+
+function buildTruncatedHtml(count: number): string {
+  const row = `<tr><td><div class="fw-bold text-dark mb-1 h5">旅宿</div><div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>路1號</div><div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>02-1234567</div><div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div></td><td class="fs-7 fw-bold"></td></tr>`
+
+  return `<table><tbody>${row.repeat(count)}</tbody></table>`
+}
+
+describe('crawlQuery', () => {
+  it('should attach city, town and kind to every parsed row', async () => {
+    const fetcher = async () => EDGE_CASES
+
+    const result = await crawlQuery(fetcher, { city: '宜蘭縣', town: '礁溪鄉', kind: 'bnb' })
+
+    expect(result).toHaveLength(4)
+    expect(result[0]!.city).toBe('宜蘭縣')
+    expect(result[0]!.town).toBe('礁溪鄉')
+    expect(result[0]!.kind).toBe('bnb')
+  })
+
+  it('should send the official form field names', async () => {
+    let sent: URLSearchParams | null = null
+    const fetcher = async (_url: string, body: URLSearchParams) => {
+      sent = body
+      return EDGE_CASES
+    }
+
+    await crawlQuery(fetcher, { city: '臺北市', town: '中山區', kind: 'hotel' })
+
+    expect(sent!.get('CITY')).toBe('臺北市')
+    expect(sent!.get('TOWN')).toBe('中山區')
+    expect(sent!.get('CKIND')).toBe('0')
+    expect(sent!.get('TRA003002')).toBe('')
+  })
+
+  it('should map the bnb kind to CKIND 2', async () => {
+    let sent: URLSearchParams | null = null
+    const fetcher = async (_url: string, body: URLSearchParams) => {
+      sent = body
+      return EDGE_CASES
+    }
+
+    await crawlQuery(fetcher, { city: '宜蘭縣', town: '礁溪鄉', kind: 'bnb' })
+
+    expect(sent!.get('CKIND')).toBe('2')
+  })
+
+  it('should throw TruncatedResultError when the response returns exactly the limit', async () => {
+    const fetcher = async () => buildTruncatedHtml(RESULT_LIMIT)
+
+    const promise = crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'hotel' })
+
+    await expect(promise).rejects.toBeInstanceOf(TruncatedResultError)
+  })
+
+  it('should include the offending query in the truncation error', async () => {
+    const fetcher = async () => buildTruncatedHtml(RESULT_LIMIT)
+
+    try {
+      await crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'hotel' })
+      throw new Error('should have thrown')
+    } catch (error) {
+      expect(error).toBeInstanceOf(TruncatedResultError)
+      const truncation = error as TruncatedResultError
+      expect(truncation.query.city).toBe('臺南市')
+      expect(truncation.query.town).toBe('中西區')
+      expect(truncation.count).toBe(RESULT_LIMIT)
+    }
+  })
+
+  it('should accept a response with one row below the limit', async () => {
+    const fetcher = async () => buildTruncatedHtml(RESULT_LIMIT - 1)
+
+    const result = await crawlQuery(fetcher, { city: '臺南市', town: '中西區', kind: 'hotel' })
+
+    expect(result).toHaveLength(RESULT_LIMIT - 1)
+  })
+
+  it('should return an empty list without throwing when a district has no participants', async () => {
+    const fetcher = async () => '<table><tbody></tbody></table>'
+
+    const result = await crawlQuery(fetcher, { city: '雲林縣', town: '斗六市', kind: 'hotel' })
+
+    expect(result).toEqual([])
+  })
+})
+
+describe('crawlAll', () => {
+  it('should query every city, district and kind combination', async () => {
+    const calls: URLSearchParams[] = []
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      calls.push(body)
+      if (url.includes('getCode')) {
+        return DISTRICTS_YILAN
+      }
+      return '<table><tbody></tbody></table>'
+    }
+
+    await crawlAll(fetcher, { concurrency: 4 })
+
+    const districtCalls = calls.filter((body) => body.get('selkind') === 'TOWN')
+    const listingCalls = calls.filter((body) => body.get('CITY') !== null)
+
+    expect(districtCalls).toHaveLength(22)
+    expect(listingCalls.length).toBeGreaterThan(22)
+  })
+
+  it('should deduplicate a hotel listed twice within one response', async () => {
+    const duplicatedRow =
+      '<tr><td><div class="fw-bold text-dark mb-1 h5">重複旅宿</div>' +
+      '<div class="small text-muted mb-1"><i class="fas fa-map-marker-alt me-1"></i>溫泉路1號</div>' +
+      '<div class="small text-muted mb-1"><i class="fas fa-phone-alt me-1"></i>03-9881234</div>' +
+      '<div class="small text-muted mb-1"><i class="fa-solid fa-mobile-screen-button me-1"></i></div>' +
+      '</td><td class="fs-7 fw-bold"></td></tr>'
+    const fetcher = async (url: string) => {
+      if (url.includes('getCode')) {
+        return '<script>o.value = "礁溪鄉";</script>'
+      }
+      return `<table><tbody>${duplicatedRow.repeat(2)}</tbody></table>`
+    }
+
+    const result = await crawlAll(fetcher, { concurrency: 4 })
+    const keys = result.map((hotel) => `${hotel.city}|${hotel.town}|${hotel.kind}|${hotel.name}`)
+
+    // 每個縣市 × 每個業別各回兩列相同旅宿，去重後只留一筆
+    expect(result).toHaveLength(CITIES.length * 2)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('should keep a hotel and a bnb that share a name in the same town', async () => {
+    const fetcher = async (url: string) => {
+      if (url.includes('getCode')) {
+        return '<script>o.value = "礁溪鄉";</script>'
+      }
+      return EDGE_CASES
+    }
+
+    const result = await crawlAll(fetcher, { concurrency: 4 })
+    const shared = result.filter((hotel) => hotel.name === '小魚的家民宿' && hotel.city === '宜蘭縣')
+    const kinds = shared.map((hotel) => hotel.kind).sort()
+
+    // 業別是去重鍵的一部分：同名但業別不同是兩筆不同的合法登記，不可合併
+    expect(kinds).toEqual(['bnb', 'hotel'])
+  })
+
+  it('should propagate a truncation error instead of silently accepting partial data', async () => {
+    const fetcher = async (url: string) => {
+      if (url.includes('getCode')) {
+        return '<script>o.value = "礁溪鄉";</script>'
+      }
+      return buildTruncatedHtml(RESULT_LIMIT)
+    }
+
+    const promise = crawlAll(fetcher, { concurrency: 2 })
+
+    await expect(promise).rejects.toBeInstanceOf(TruncatedResultError)
+  })
+})
