@@ -36,8 +36,9 @@ export function readAllHotels(): HotelDetail[] {
 }
 
 /**
- * 單一縣市的旅宿。檔案不存在時回傳空陣列而非拋錯，因為零參與的縣市
- * （目前是雲林縣）本來就沒有這個檔案，那是正常狀態不是錯誤。
+ * 單一縣市的旅宿。實作是對 readAllHotels() 的結果做 city 篩選，不會另外開啟
+ * 單一縣市的檔案，所以零參與的縣市（目前是雲林縣）不存在對應檔案也不會拋錯，
+ * 篩選結果自然是空陣列。
  */
 export function readCityHotels(city: string): HotelDetail[] {
   return readAllHotels().filter((hotel) => hotel.city === city)

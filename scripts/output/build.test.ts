@@ -128,6 +128,16 @@ describe('buildIndex', () => {
     expect(index[0]!.promoTags).toEqual(['贈餐', '會員點數'])
   })
 
+  it('should copy promoTags rather than share the same array reference', () => {
+    const hotel = buildHotel({ promoTags: ['贈餐', '會員點數'] })
+
+    const index = buildIndex([hotel])
+
+    // toEqual 只比較內容，看不出這是複製還是同一個陣列參照。改回
+    // `hotel.promoTags`（去掉展開）會讓這個測試失敗，toEqual 那個不會。
+    expect(index[0]!.promoTags).not.toBe(hotel.promoTags)
+  })
+
   it('should report whether a hotel has any image', () => {
     const hotels = [
       buildHotel({ id: 'with', images: ['https://example.test/a.jpg'] }),

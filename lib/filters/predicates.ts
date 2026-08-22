@@ -1,4 +1,6 @@
+import { parseNightlyRate } from '../subsidy/rate'
 import type { IndexEntry, Kind, PromoTag } from '../types'
+import type { FilterableFacility } from './facilities'
 
 /**
  * 篩選狀態。全部欄位都是「未設定」代表不篩，所以陣列空、布林 false、
@@ -6,6 +8,11 @@ import type { IndexEntry, Kind, PromoTag } from '../types'
  */
 export type FilterState = {
   cities: readonly string[]
+  /**
+   * 鄉鎮市區，鍵為 `${city}|${town}`，與 meta.townCounts 的鍵格式相同。
+   * 不能用裸鄉鎮名：中山區、中正區、信義區、北區、西區、東區、南區這七個
+   * 名稱橫跨多個縣市，裸名會把不同縣市的同名行政區混在一起。
+   */
   towns: readonly string[]
   kinds: readonly Kind[]
   /** 每晚房價下限，含 */
@@ -13,7 +20,7 @@ export type FilterState = {
   /** 每晚房價上限，含 */
   priceMax: number | null
   /** 選了多個設施時要全部具備 */
-  facilities: readonly string[]
+  facilities: readonly FilterableFacility[]
   /** 停車讀 IndexEntry.hasParking，不讀 facilities */
   requiresParking: boolean
   /** 選了多個標籤時具備任一即可 */
@@ -49,11 +56,6 @@ export type FilterResult = {
   excludedForUnknownPrice: number
 }
 
-function hasUsablePrice(entry: IndexEntry): boolean {
-  // 0 當成未公告而非免費。當成 0 元會讓它落進任何低價區間。
-  return entry.priceLow !== null && entry.priceLow > 0
-}
-
 function matchesPriceRange(entry: IndexEntry, filters: FilterState): boolean {
   const price = entry.priceLow
 
@@ -81,7 +83,7 @@ function matchesEverythingElse(entry: IndexEntry, filters: FilterState): boolean
     return false
   }
 
-  if (filters.towns.length > 0 && !filters.towns.includes(entry.town)) {
+  if (filters.towns.length > 0 && !filters.towns.includes(`${entry.city}|${entry.town}`)) {
     return false
   }
 
@@ -143,7 +145,7 @@ export function applyFilters(
       continue
     }
 
-    if (!hasUsablePrice(entry)) {
+    if (parseNightlyRate(entry.priceLow) === null) {
       excludedForUnknownPrice += 1
       continue
     }

@@ -50,6 +50,19 @@ describe('applyFilters', () => {
     expect(result.matched.map((item) => item.id)).toEqual(['b'])
   })
 
+  it('should filter by town using the city-scoped key, not the bare town name', () => {
+    // 中山區、中正區、信義區、北區、西區、東區、南區橫跨多個縣市。
+    // 這個測試釘住篩選不能改回裸鄉鎮名，否則會把不同縣市的同名行政區混在一起。
+    const entries = [
+      entry({ id: 'tainan', city: '臺南市', town: '東區' }),
+      entry({ id: 'hsinchu', city: '新竹市', town: '東區' }),
+    ]
+
+    const result = applyFilters(entries, { ...EMPTY_FILTERS, towns: ['臺南市|東區'] })
+
+    expect(result.matched.map((item) => item.id)).toEqual(['tainan'])
+  })
+
   it('should require every selected facility, not any of them', () => {
     const entries = [
       entry({ id: 'both', fac: ['餐廳', '游泳池'] }),
@@ -81,6 +94,14 @@ describe('applyFilters', () => {
     const result = applyFilters(entries, { ...EMPTY_FILTERS, promoTags: ['贈餐', '贈禮'] })
 
     expect(result.matched.map((item) => item.id)).toEqual(['a', 'b'])
+  })
+
+  it('should keep only hotels with a real promo when promoOnly is set', () => {
+    const entries = [entry({ id: 'a', hasPromo: true }), entry({ id: 'b', hasPromo: false })]
+
+    const result = applyFilters(entries, { ...EMPTY_FILTERS, promoOnly: true })
+
+    expect(result.matched.map((item) => item.id)).toEqual(['a'])
   })
 
   it('should filter by price range', () => {
@@ -121,6 +142,38 @@ describe('applyFilters', () => {
 
     expect(result.matched).toHaveLength(1)
     expect(result.excludedForUnknownPrice).toBe(0)
+  })
+
+  it('should match everything at or below priceMax when priceMin is not set', () => {
+    const entries = [
+      entry({ id: 'cheap', priceLow: 1500 }),
+      entry({ id: 'atMax', priceLow: 3000 }),
+      entry({ id: 'dear', priceLow: 3001 }),
+    ]
+
+    const result = applyFilters(entries, { ...EMPTY_FILTERS, priceMax: 3000 })
+
+    expect(result.matched.map((item) => item.id)).toEqual(['cheap', 'atMax'])
+  })
+
+  it('should match everything at or above priceMin when priceMax is not set', () => {
+    const entries = [
+      entry({ id: 'below', priceLow: 2999 }),
+      entry({ id: 'atMin', priceLow: 3000 }),
+      entry({ id: 'dear', priceLow: 9000 }),
+    ]
+
+    const result = applyFilters(entries, { ...EMPTY_FILTERS, priceMin: 3000 })
+
+    expect(result.matched.map((item) => item.id)).toEqual(['atMin', 'dear'])
+  })
+
+  it('should match nothing when priceMin is greater than priceMax', () => {
+    const entries = [entry({ id: 'a', priceLow: 1000 }), entry({ id: 'b', priceLow: 5000 })]
+
+    const result = applyFilters(entries, { ...EMPTY_FILTERS, priceMin: 5000, priceMax: 1000 })
+
+    expect(result.matched).toHaveLength(0)
   })
 
   it('should filter by offshore', () => {
