@@ -4,7 +4,7 @@ import { joinHotels } from './join/match'
 import { fetchOpenData } from './opendata/fetch'
 import { buildIndex, buildMeta, groupByCity } from './output/build'
 import { crawlAll, createHttpFetcher } from './scrape/crawl'
-import type { Meta, OpenDataHotel } from '../lib/types'
+import type { Meta, OpenDataHotel, ToleratedCoverageGap } from '../lib/types'
 
 const DATA_DIR = 'data'
 const CONCURRENCY = 3
@@ -93,7 +93,19 @@ async function main(): Promise<void> {
   console.log('爬取官方參與名單')
   const fetcher = createHttpFetcher(DELAY_MS)
   const nameUniverse = buildNameUniverse(openData.hotels)
-  const scraped = await crawlAll(fetcher, { concurrency: CONCURRENCY, nameUniverse })
+  const toleratedCoverageGaps: ToleratedCoverageGap[] = []
+  const scraped = await crawlAll(fetcher, {
+    concurrency: CONCURRENCY,
+    nameUniverse,
+    onCoverageGap: (query, missing) => {
+      toleratedCoverageGaps.push({
+        city: query.city,
+        town: query.town,
+        kind: query.kind,
+        missing: [...missing],
+      })
+    },
+  })
   console.log(`爬到 ${scraped.length} 家參與旅宿`)
 
   console.log('比對合併')
@@ -118,7 +130,7 @@ async function main(): Promise<void> {
 
   await pruneStaleCityFiles(new Set(byCity.keys()))
 
-  const meta = buildMeta(hotels, openData.updateTime, scrapedAt)
+  const meta = buildMeta(hotels, openData.updateTime, scrapedAt, toleratedCoverageGaps)
   await writeJson(`${DATA_DIR}/meta.json`, meta)
 
   console.log(

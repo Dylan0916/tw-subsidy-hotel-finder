@@ -154,4 +154,23 @@ describe('buildMeta', () => {
     expect(result.openDataUpdateTime).toBe('2026-08-21T14:30:00+08:00')
     expect(result.scrapedAt).toBe('2026-08-21T03:00:00.000Z')
   })
+
+  it('should carry tolerated coverage gaps through into meta', () => {
+    const gaps = [{ city: '澎湖縣', town: '馬公市', kind: 'bnb' as const, missing: ['遺失旅宿'] }]
+
+    const result = buildMeta(
+      [buildHotel()],
+      '2026-08-21T14:30:00+08:00',
+      '2026-08-21T03:00:00.000Z',
+      gaps,
+    )
+
+    expect(result.toleratedCoverageGaps).toEqual(gaps)
+  })
+
+  it('should omit tolerated coverage gaps when none were reported', () => {
+    const result = buildMeta([buildHotel()], '2026-08-21T14:30:00+08:00', '2026-08-21T03:00:00.000Z')
+
+    expect(result.toleratedCoverageGaps).toBeUndefined()
+  })
 })

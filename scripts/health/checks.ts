@@ -64,5 +64,28 @@ export function checkHealth(
     }
   }
 
+  // 整體縮減比例守不住單一縣市整個掉到 0 的情況：一個小縣市（例如 22 家）
+  // 佔全體不到 1%，總量縮減檢查完全看不出來，但清檔（pruneStaleCityFiles）
+  // 會把上次還存在的正確資料永久刪掉，比「舊檔案殘留」更糟。
+  // 第一次執行沒有基準可比，跳過這項檢查，與縮減檢查的處理方式一致。
+  if (previousMeta !== null) {
+    const currentCityCounts: Record<string, number> = {}
+
+    for (const hotel of hotels) {
+      currentCityCounts[hotel.city] = (currentCityCounts[hotel.city] ?? 0) + 1
+    }
+
+    const emptiedCities = Object.entries(previousMeta.cityCounts).filter(
+      ([city, previousCount]) => previousCount > 0 && (currentCityCounts[city] ?? 0) === 0,
+    )
+
+    if (emptiedCities.length > 0) {
+      const detail = emptiedCities
+        .map(([city, previousCount]) => `${city}（原 ${previousCount} 家）`)
+        .join('、')
+      failures.push(`以下縣市家數掉到 0，可能是暫時性查詢失敗而非真的沒有參與旅宿：${detail}`)
+    }
+  }
+
   return { ok: failures.length === 0, failures }
 }

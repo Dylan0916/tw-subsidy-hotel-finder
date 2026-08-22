@@ -216,6 +216,7 @@ async function subdivideTruncatedQuery(
   query: CrawlQuery,
   truncation: TruncatedResultError,
   nameUniverse: (city: string, town: string) => readonly string[],
+  onCoverageGap: ((query: CrawlQuery, missing: readonly string[]) => void) | undefined,
 ): Promise<ScrapedHotel[]> {
   const candidates = nameUniverse(query.city, query.town)
 
@@ -245,11 +246,14 @@ async function subdivideTruncatedQuery(
   }
 
   if (missing.length > 0) {
-    // 少量缺漏落在 registry 本身不完整的預期範圍內，記錄下來但不讓整個 job 失敗
+    // 少量缺漏落在 registry 本身不完整的預期範圍內，記錄下來但不讓整個 job 失敗。
+    // console.warn 只在當次執行的 log 裡看得到，呼叫端若想把缺漏記進 meta.json
+    // 留下跨天可比對的痕跡，就要透過 onCoverageGap 回呼取得同一份資訊。
     console.warn(
       `${query.city} ${query.town} (${query.kind}) 名稱切分後有 ${missing.length} 個名稱找不回來，` +
         `在容許範圍內，registry 本身缺漏：${missing.join('、')}`,
     )
+    onCoverageGap?.(query, missing)
   }
 
   return found
@@ -262,6 +266,7 @@ async function crawlQueryWithSubdivision(
   fetcher: Fetcher,
   query: CrawlQuery,
   nameUniverse: ((city: string, town: string) => readonly string[]) | undefined,
+  onCoverageGap: ((query: CrawlQuery, missing: readonly string[]) => void) | undefined,
 ): Promise<ScrapedHotel[]> {
   try {
     return await crawlQuery(fetcher, query)
@@ -280,7 +285,7 @@ async function crawlQueryWithSubdivision(
       throw error
     }
 
-    return subdivideTruncatedQuery(fetcher, query, error, nameUniverse)
+    return subdivideTruncatedQuery(fetcher, query, error, nameUniverse, onCoverageGap)
   }
 }
 
@@ -289,10 +294,12 @@ export async function crawlAll(
   options: {
     concurrency?: number
     nameUniverse?: (city: string, town: string) => readonly string[]
+    /** 名稱切分後有缺漏但落在容許範圍內時觸發，讓呼叫端能把缺漏記錄下來 */
+    onCoverageGap?: (query: CrawlQuery, missing: readonly string[]) => void
   } = {},
 ): Promise<ScrapedHotel[]> {
   const concurrency = options.concurrency ?? 3
-  const { nameUniverse } = options
+  const { nameUniverse, onCoverageGap } = options
 
   const districtsByCity = await mapWithConcurrency(CITIES, concurrency, async (city) => ({
     city,
@@ -310,7 +317,7 @@ export async function crawlAll(
   )
 
   const batches = await mapWithConcurrency(queries, concurrency, (query) =>
-    crawlQueryWithSubdivision(fetcher, query, nameUniverse),
+    crawlQueryWithSubdivision(fetcher, query, nameUniverse, onCoverageGap),
   )
 
   return dedupe(batches.flat())

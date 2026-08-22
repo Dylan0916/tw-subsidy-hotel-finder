@@ -34,14 +34,14 @@ function buildHotels(total: number, unmatched: number): HotelDetail[] {
   return Array.from({ length: total }, (_, index) => buildHotel(index, index >= unmatched))
 }
 
-function buildMeta(totalHotels: number): Meta {
+function buildMeta(totalHotels: number, cityCounts: Record<string, number> = {}): Meta {
   return {
     scrapedAt: '2026-08-20T03:00:00.000Z',
     openDataUpdateTime: '2026-08-20T14:30:00+08:00',
     totalHotels,
     matchedCount: totalHotels,
     unmatchedCount: 0,
-    cityCounts: {},
+    cityCounts,
   }
 }
 
@@ -135,5 +135,42 @@ describe('checkHealth', () => {
     const result = checkHealth(buildHotels(500, 400), buildMeta(1000))
 
     expect(result.failures).toHaveLength(2)
+  })
+
+  it('should fail and name the county when a county with a previous non-zero count is absent from the current run', () => {
+    const previousMeta = buildMeta(1000, { 基隆市: 22, 宜蘭縣: 978 })
+    const hotels = buildHotels(1000, 0)
+
+    const result = checkHealth(hotels, previousMeta)
+
+    expect(result.ok).toBe(false)
+    expect(result.failures.join(' ')).toContain('基隆市')
+    expect(result.failures.join(' ')).toContain('22')
+  })
+
+  it('should not fail this gate when a county that was already zero in the previous meta stays absent', () => {
+    const previousMeta = buildMeta(1000, { 基隆市: 0, 宜蘭縣: 1000 })
+    const hotels = buildHotels(1000, 0)
+
+    const result = checkHealth(hotels, previousMeta)
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('should not fail this gate when a county merely shrinks rather than emptying out', () => {
+    const previousMeta = buildMeta(1000, { 宜蘭縣: 100 })
+    const hotels = buildHotels(40, 0)
+
+    const result = checkHealth(hotels, previousMeta)
+
+    expect(result.failures.join(' ')).not.toContain('掉到 0')
+  })
+
+  it('should not fail this gate on the first run when there is no previous meta', () => {
+    const hotels = buildHotels(10, 0)
+
+    const result = checkHealth(hotels, null)
+
+    expect(result.ok).toBe(true)
   })
 })

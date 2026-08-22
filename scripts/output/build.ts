@@ -1,4 +1,4 @@
-import type { HotelDetail, IndexEntry, Meta } from '../../lib/types'
+import type { HotelDetail, IndexEntry, Meta, ToleratedCoverageGap } from '../../lib/types'
 
 const PARKING_KEYWORDS: readonly string[] = ['停車']
 
@@ -59,6 +59,7 @@ export function buildMeta(
   hotels: readonly HotelDetail[],
   openDataUpdateTime: string,
   scrapedAt: string,
+  toleratedCoverageGaps: readonly ToleratedCoverageGap[] = [],
 ): Meta {
   const cityCounts: Record<string, number> = {}
 
@@ -75,5 +76,7 @@ export function buildMeta(
     matchedCount,
     unmatchedCount: hotels.length - matchedCount,
     cityCounts,
+    // 沒有缺漏時省略此欄位，避免每天的 meta.json 都多一個空陣列
+    ...(toleratedCoverageGaps.length > 0 ? { toleratedCoverageGaps: [...toleratedCoverageGaps] } : {}),
   }
 }

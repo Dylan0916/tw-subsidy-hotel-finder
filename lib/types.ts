@@ -94,6 +94,18 @@ export type IndexEntry = {
   hasParking: boolean
 }
 
+/**
+ * 名稱切分時容許範圍內的覆蓋率缺漏記錄。因為 data/ 每次執行都會 commit，
+ * 這個欄位讓 registry 缺漏的累積趨勢會出現在每日的 git diff 裡，
+ * 不需要額外的觀測基礎設施。
+ */
+export type ToleratedCoverageGap = {
+  city: string
+  town: string
+  kind: Kind
+  missing: string[]
+}
+
 export type Meta = {
   scrapedAt: string
   openDataUpdateTime: string
@@ -101,4 +113,6 @@ export type Meta = {
   matchedCount: number
   unmatchedCount: number
   cityCounts: Record<string, number>
+  /** 沒有觸發 CoverageGapError、但仍記錄下來的少量覆蓋率缺漏。沒有缺漏時省略此欄位。 */
+  toleratedCoverageGaps?: ToleratedCoverageGap[]
 }

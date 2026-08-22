@@ -511,4 +511,79 @@ describe('crawlAll subdivision', () => {
     // 若日後有人把切分併發接到外層 concurrency 或調高，這裡會抓到同時在飛超過 3 個請求。
     expect(peak).toBeLessThanOrEqual(OUTER_CONCURRENCY)
   })
+
+  it('should call onCoverageGap with the district and missing names when a gap is tolerated', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '甲') {
+        return buildRowsHtml(['甲店'])
+      }
+
+      if (term === '') {
+        // 100 筆裡 99 筆「甲店」能被找回，唯獨「遺失旅宿」找不回來，落在容許範圍內
+        return buildRowsHtml([...Array.from({ length: 99 }, () => '甲店'), '遺失旅宿'])
+      }
+
+      return EMPTY_LISTING
+    }
+
+    const calls: { query: unknown; missing: readonly string[] }[] = []
+
+    await crawlAll(fetcher, {
+      concurrency: 2,
+      nameUniverse: () => ['甲'],
+      onCoverageGap: (query, missing) => {
+        calls.push({ query, missing })
+      },
+    })
+
+    // getCode 對每個縣市都回傳同一個礁溪鄉，所以會有多個 (city, 礁溪鄉) 組合被截斷並各自觸發一次回呼
+    expect(calls.length).toBeGreaterThan(0)
+
+    for (const call of calls) {
+      expect(call.query).toMatchObject({ town: '礁溪鄉' })
+      expect(call.missing).toContain('遺失旅宿')
+    }
+  })
+
+  it('should not call onCoverageGap when subdivision finds every truncated name', async () => {
+    const fetcher = async (url: string, body: URLSearchParams) => {
+      if (url.includes('getCode')) {
+        return SINGLE_DISTRICT_JIAOXI
+      }
+
+      const term = body.get('TRA003002')
+
+      if (term === '甲') {
+        return buildRowsHtml(['甲店'])
+      }
+
+      if (term === '乙') {
+        return buildRowsHtml(['乙店'])
+      }
+
+      // 未帶查詢詞：模擬官網回傳被截斷的 100 筆，名稱只落在「甲店」與「乙店」兩種，兩者都能找回
+      return buildRowsHtml([
+        ...Array.from({ length: 50 }, () => '甲店'),
+        ...Array.from({ length: 50 }, () => '乙店'),
+      ])
+    }
+
+    let called = false
+
+    await crawlAll(fetcher, {
+      concurrency: 2,
+      nameUniverse: () => ['甲', '乙'],
+      onCoverageGap: () => {
+        called = true
+      },
+    })
+
+    expect(called).toBe(false)
+  })
 })
