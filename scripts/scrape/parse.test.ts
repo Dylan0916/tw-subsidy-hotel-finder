@@ -93,4 +93,33 @@ describe('parseListing', () => {
 
     expect(result).toEqual([])
   })
+
+  it('should not corrupt fields when a row carries an extra icon div beyond the three contact fields', () => {
+    const rowHtml = `<tr>
+      <td><div class="fw-bold text-dark mb-1 h5">測試民宿</div><div class="me-3"><i class="fas fa-map-marker-alt me-1"></i>宜蘭市中山路1號</div><div class="me-3"><i class="fas fa-phone-alt me-1"></i>03-9123456</div><div class="me-3"><i class="fa-solid fa-mobile-screen-button me-1"></i>0912-345678</div><div class="me-3"><i class="fas fa-external-link-alt me-1"></i><a href="https://example.com">官網</a></div></td>
+      <td class="fs-7 fw-bold"></td>
+    </tr>`
+    const tableHtml = `<table>${rowHtml}</table>`
+
+    const result = parseListing(tableHtml)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.addressFromOfficial).toBe('宜蘭市中山路1號')
+    expect(result[0]?.tel).toEqual(['03-9123456', '0912-345678'])
+    expect(result[0]?.promoRaw).not.toContain('https://example.com')
+  })
+
+  it('should identify fields by icon class rather than by position in the div order', () => {
+    const rowHtml = `<tr>
+      <td><div class="fw-bold text-dark mb-1 h5">順序測試民宿</div><div class="me-3"><i class="fas fa-map-marker-alt me-1"></i>宜蘭市北門路5號</div><div class="me-3"><i class="fa-solid fa-mobile-screen-button me-1"></i>0987-654321</div><div class="me-3"><i class="fas fa-phone-alt me-1"></i>03-8765432</div></td>
+      <td class="fs-7 fw-bold"></td>
+    </tr>`
+    const tableHtml = `<table>${rowHtml}</table>`
+
+    const result = parseListing(tableHtml)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.addressFromOfficial).toBe('宜蘭市北門路5號')
+    expect(result[0]?.tel).toEqual(['03-8765432', '0987-654321'])
+  })
 })

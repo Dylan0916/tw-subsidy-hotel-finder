@@ -2,7 +2,14 @@ import type { ScrapedRow } from '../../lib/types'
 
 const ROW_PATTERN = /<tr>\s*<td>(.*?)<\/td>\s*<td class="fs-7 fw-bold">(.*?)<\/td>\s*<\/tr>/gs
 const NAME_PATTERN = /class="fw-bold text-dark mb-1 h5">(.*?)<\/div>/s
-const FIELD_PATTERN = /me-1"><\/i>(.*?)<\/div>/gs
+
+// 各欄位必須對標其特定的 icon class，而非按位置取用。
+// 如果官網在地址欄與電話欄之間插入欄位或重新排列，位置取法會導致電話號碼偏移。
+// 但因為 row count 不會變成 0，Task 11 的健康檢查無法捕捉該失敗。
+// 對 icon class 的錨定讓結構變化導致欄位為空，才是能被偵測到的失敗方向。
+const ADDRESS_PATTERN = /class="fas fa-map-marker-alt me-1"><\/i>(.*?)<\/div>/s
+const LANDLINE_PATTERN = /class="fas fa-phone-alt me-1"><\/i>(.*?)<\/div>/s
+const MOBILE_PATTERN = /class="fa-solid fa-mobile-screen-button me-1"><\/i>(.*?)<\/div>/s
 
 const ENTITIES: ReadonlyArray<[RegExp, string]> = [
   [/&nbsp;/g, ' '],
@@ -41,6 +48,12 @@ function parsePromo(html: string): string {
     .join('\n')
 }
 
+function extractField(infoCell: string, pattern: RegExp): string {
+  const match = pattern.exec(infoCell)
+
+  return toPlainText(match?.[1] ?? '')
+}
+
 function parseRow(infoCell: string, promoCell: string): ScrapedRow | null {
   const nameMatch = NAME_PATTERN.exec(infoCell)
 
@@ -54,8 +67,9 @@ function parseRow(infoCell: string, promoCell: string): ScrapedRow | null {
     return null
   }
 
-  const fields = [...infoCell.matchAll(FIELD_PATTERN)].map((match) => toPlainText(match[1] ?? ''))
-  const [addressFromOfficial = '', landline = '', mobile = ''] = fields
+  const addressFromOfficial = extractField(infoCell, ADDRESS_PATTERN)
+  const landline = extractField(infoCell, LANDLINE_PATTERN)
+  const mobile = extractField(infoCell, MOBILE_PATTERN)
   const tel = [landline, mobile].filter((value) => !isMissingPhone(value))
 
   return {
