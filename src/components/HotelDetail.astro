@@ -1,6 +1,7 @@
 ---
 import OfficialLink from '@/src/components/OfficialLink.astro'
 import PromoRaw from '@/src/components/PromoRaw.astro'
+import SubsidyCalculator from '@/src/components/subsidy/SubsidyCalculator.astro'
 import type { HotelDetail } from '@/lib/types'
 
 type Props = { hotel: HotelDetail }
@@ -66,6 +67,8 @@ const missingCoords = hotel.lat === null || hotel.lng === null
     }
     <p>以公告最低房價估算，實際房價依旅宿公告為準。</p>
   </section>
+
+  <SubsidyCalculator rate={hotel.priceLow} isOffshore={hotel.isOffshore} />
 
   {
     hasFacilities && (
