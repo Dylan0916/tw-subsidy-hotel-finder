@@ -8,25 +8,21 @@
     "verify:data": "bun run scripts/verify-data.ts",
     "test": "bun test",
     "test:coverage": "bun test --coverage",
-    "typecheck": "tsc --noEmit",
-    "dev": "next dev",
+    "typecheck": "tsc --noEmit && astro check",
+    "dev": "astro dev",
     "prebuild": "bun run scripts/copy-data-to-public.ts",
-    "build": "next build",
+    "build": "astro build",
     "measure:build": "bun run scripts/measure-build-output.ts"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
+    "@astrojs/check": "^0.9.10",
     "@types/bun": "latest",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "postcss": "^8.5.26",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "fflate": "^0.8.3",
-    "next": "^16.3.2",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "@tailwindcss/vite": "^4.3.3",
+    "astro": "^7.2.8",
+    "fflate": "^0.8.3"
   }
 }

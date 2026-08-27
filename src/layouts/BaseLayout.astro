@@ -1,0 +1,30 @@
+---
+import SiteFooter from '@/src/components/SiteFooter.astro'
+import { readMeta } from '@/lib/data/build-time'
+import '@/src/styles/global.css'
+
+type Props = {
+  title?: string
+  description?: string
+}
+
+const {
+  title = '平日住宿補助旅宿地圖',
+  description = '交通部觀光署 115 年平日住宿及生日券獎助活動的參與旅宿，可用地圖與條件篩選。',
+} = Astro.props
+
+const meta = readMeta()
+---
+
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+  </head>
+  <body>
+    <slot />
+    <SiteFooter scrapedAt={meta.scrapedAt} />
+  </body>
+</html>

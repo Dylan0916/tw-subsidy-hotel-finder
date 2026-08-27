@@ -1,0 +1,27 @@
+---
+import BaseLayout from '@/src/layouts/BaseLayout.astro'
+import HotelDetail from '@/src/components/HotelDetail.astro'
+import { readAllHotels } from '@/lib/data/build-time'
+import { buildHotelMap } from '@/lib/data/hotel-index'
+
+export function getStaticPaths() {
+  const hotels = readAllHotels()
+
+  // 回傳值刻意不使用。buildHotelMap 在遇到重複的旅宿 id 時會 throw，
+  // 而那是全專案唯一的重複 id 檢查（pipeline 與 verify:data 都沒有）。
+  // 原本由詳細頁呼叫 getHotelById 間接觸發，改用 props 之後沒有其他呼叫點，
+  // 所以必須在這裡明確保留，不可因為「看起來沒用到」而刪掉。
+  buildHotelMap(hotels)
+
+  return hotels.map((hotel) => ({
+    params: { id: hotel.id },
+    props: { hotel },
+  }))
+}
+
+const { hotel } = Astro.props
+---
+
+<BaseLayout>
+  <HotelDetail hotel={hotel} />
+</BaseLayout>

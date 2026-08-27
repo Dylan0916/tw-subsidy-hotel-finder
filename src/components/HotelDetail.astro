@@ -1,0 +1,96 @@
+---
+import OfficialLink from '@/src/components/OfficialLink.astro'
+import PromoRaw from '@/src/components/PromoRaw.astro'
+import type { HotelDetail } from '@/lib/types'
+
+type Props = { hotel: HotelDetail }
+
+const { hotel } = Astro.props
+
+function kindLabel(kind: HotelDetail['kind']): string {
+  return kind === 'hotel' ? '旅館' : '民宿'
+}
+
+const hasPhotos = hotel.images.length > 0
+const hasFacilities = hotel.facilities.length > 0
+const hasPrice = hotel.priceLow !== null && hotel.priceLow > 0
+const missingCoords = hotel.lat === null || hotel.lng === null
+---
+
+<main>
+  <h1>{hotel.name}</h1>
+  <p>
+    {kindLabel(hotel.kind)} · {hotel.city}{hotel.town}{hotel.isOffshore ? ' · 離島' : ''}
+  </p>
+  <p>{hotel.address}</p>
+
+  {
+    hasPhotos && (
+      <section>
+        <h2>照片</h2>
+        {hotel.images.map((src) => (
+          <img src={src} alt={hotel.name} width={400} height={300} />
+        ))}
+      </section>
+    )
+  }
+
+  <section>
+    <h2>聯絡方式</h2>
+    <ul>
+      {hotel.tel.map((number) => (
+        <li>
+          <a href={`tel:${number.replace(/[^0-9+]/gu, '')}`}>{number}</a>
+        </li>
+      ))}
+    </ul>
+    {
+      hotel.websiteUrl !== null && (
+        <p>
+          <a href={hotel.websiteUrl} target="_blank" rel="noopener noreferrer">
+            旅宿官網
+          </a>
+        </p>
+      )
+    }
+  </section>
+
+  <section>
+    <h2>房價</h2>
+    {
+      hasPrice ? (
+        <p>公告最低房價 {hotel.priceLow!.toLocaleString('zh-TW')} 元起</p>
+      ) : (
+        <p>房價未公告</p>
+      )
+    }
+    <p>以公告最低房價估算，實際房價依旅宿公告為準。</p>
+  </section>
+
+  {
+    hasFacilities && (
+      <section>
+        <h2>設施</h2>
+        <ul>
+          {hotel.facilities.map((facility) => (
+            <li>{facility}</li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  <PromoRaw promoRaw={hotel.promoRaw} />
+
+  {/* 無座標時明講原因，不讓地圖區塊消失得沒有解釋 */}
+  {
+    missingCoords && (
+      <section>
+        <h2>地圖</h2>
+        <p>這家旅宿在觀光署的旅宿登記資料中查不到座標，因此不顯示地圖，也不會出現在地圖檢視裡。</p>
+      </section>
+    )
+  }
+
+  <OfficialLink name={hotel.name} />
+</main>

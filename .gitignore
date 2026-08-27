@@ -1,6 +1,4 @@
 node_modules/
-.next/
-out/
 .vercel/
 *.log
 .DS_Store
@@ -8,6 +6,7 @@ out/
 .env.*
 !.env.example
 .superpowers/
-next-env.d.ts
 public/data/
 *.tsbuildinfo
+dist/
+.astro/
