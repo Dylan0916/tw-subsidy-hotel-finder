@@ -190,7 +190,12 @@ Next.js 附帶的 `404.html`、`404/index.html`、`_not-found/index.html` 三個
   流量成長後要能換到 MapTiler 或 Stadia 而不必動其他程式碼。
 - 4,284 個 pin 用 `leaflet.markercluster`。
 - Leaflet 必須 `dynamic(..., { ssr: false })`。它在 import 時就碰 `window`，
-  靜態匯出的預先渲染階段會炸。
+  靜態匯出的預先渲染階段會炸。**2026-08-27 更新：`dynamic(..., { ssr: false })`
+  是 React／Next.js 的 API，本次遷移後專案已無 React（見 §13 更正），這個
+  API 不存在。原文保留為 Next.js 時期的紀錄，之後在 Astro 上實作地圖時應改
+  用 §13 模組邊界表格記錄的方式：`src/components/map/` 做成 client-side
+  島嶼，純 TypeScript 操作 Leaflet，同樣要避開伺服端預先渲染碰 `window`
+  的問題，但透過 Astro 的機制達成，不是 `dynamic()`。**
 - 清單顯示地圖當前範圍內的旅宿，**地圖停止移動後**才重算（debounce），不是每一
   格都重算。
 - 滑過卡片 highlight 對應 pin；點 pin 捲動到對應卡片。
@@ -478,10 +483,11 @@ UI 永不以 null 呼叫 `calcSubsidy`。
 ## 13. 技術棧與模組邊界
 
 - Bun（package manager 與 script runtime）
-- TypeScript，`strict: true` + `noUncheckedIndexedAccess: true`
-- Next.js App Router，`output: 'export'`
+- TypeScript `^6.0.3`，`strict: true` + `noUncheckedIndexedAccess: true`（版本鎖定
+  原因見 `2026-08-27-astro-migration-design.md` §4）
+- Astro static build
 - Tailwind CSS
-- Leaflet + react-leaflet + leaflet.markercluster
+- Leaflet 原生 API + leaflet.markercluster
 - 部署 Vercel 靜態託管
 - 測試 `bun test`，端對端 Playwright
 
@@ -493,10 +499,10 @@ UI 永不以 null 呼叫 `calcSubsidy`。
 | `lib/promo/` | 優惠標籤解析（擴充） | 無 IO |
 | `lib/filters/` | 篩選判斷式（新增） | 純函式，吃 `IndexEntry` |
 | `lib/data/` | 讀取三層資料，build 時與執行時兩套進入點（新增） | fs 或 fetch |
-| `components/map/` | 地圖與 pin 群聚 | Leaflet，`ssr: false` |
-| `components/list/` | 卡片與清單 | 只讀資料型別 |
-| `components/filters/` | 篩選 UI 與 URL 同步 | `lib/filters/` |
-| `components/subsidy/` | 試算器 | `lib/subsidy/` |
+| `src/components/map/` | 地圖與 pin 群聚 | Leaflet，client-side 島嶼，純 TypeScript |
+| `src/components/list/` | 卡片與清單 | 只讀資料型別 |
+| `src/components/filters/` | 篩選 UI 與 URL 同步 | `lib/filters/` |
+| `src/components/subsidy/` | 試算器 | `lib/subsidy/` |
 
 `lib/` 一律無 IO 純函式（`lib/data/` 例外，它就是 IO 邊界），前端與 pipeline
 皆可使用，且容易測試。
@@ -570,6 +576,13 @@ UI 永不以 null 呼叫 `calcSubsidy`。
 序列化了兩到三份。這是 `output: 'export'` 的行為，不是內容造成的。
 **往詳細頁加 client component 時，膨脹的不只是 HTML，而且要乘以 4,288。**
 
+**2026-08-27 更新：此段警告已失效，原文保留為 Next.js 時期的紀錄。**
+專案已於 2026-08-27 從 Next.js App Router 遷移到 Astro static build（見
+`2026-08-27-astro-migration-design.md`）。Astro 沒有 RSC payload 這個概念，
+可見 DOM 只序列化一次，因此上面「同一份內容被序列化兩到三份」的成長率風險
+不存在。原文之所以保留而不是刪除，是因為它是 Next.js 時期一次真實量測留下
+的有效紀錄，刪掉會讓後人看不出當時為什麼要那樣量、量出了什麼。
+
 ### 15.2 第二份 UI 計畫必須補的三件事
 
 UI 第一份計畫（路由與純函式層）已完成並 merge。以下三項是它刻意留下或漏掉的，
@@ -590,6 +603,8 @@ UI 第一份計畫（路由與純函式層）已完成並 merge。以下三項�
 「有無合格平日」乘「生日券可否使用」的 2×2（含 12 月那 22 個只有生日券的晚上），
 `lib/subsidy/phase.ts` 的三個活動階段，`lib/subsidy/rate.ts` 的 `parseNightlyRate`。
 **第二份計畫只做介面，不要重新實作金額邏輯，也不要自己組那個 2×2。**
+本項在 2026-08-27 的 Astro 遷移後**仍然成立**：`lib/subsidy/` 完全不受本次
+遷移影響，本次遷移只換前端框架，未修改 `lib/` 下任何檔案。
 
 
 ---
@@ -607,6 +622,8 @@ UI 第一份計畫（路由與純函式層）已完成並 merge。以下三項�
 | §3.2 | `ReservationURLs` 列為外連用途 | 死欄位，4,288 家全部為空 |
 | §7.2 | 「以 open data 的 `LowestPrice` 作為估算基準」 | 改為可輸入房價。98% 的旅宿以牌價計算會得到同一個常數 |
 | §5.2 | 「篩選狀態與**地圖範圍**同步到 URL」 | UI 第一份計畫只做了篩選狀態（`lib/filters/url.ts`）。**地圖範圍與縮放層級的 URL 同步仍未實作，且不屬於任何延後清單**，第二份計畫必須補上，見 §15.2 |
+| §13 | 「Next.js App Router，`output: 'export'`」 | 2026-08-27 改用 Astro static。理由與實測見 `2026-08-27-astro-migration-design.md` |
+| §6 | 「Leaflet 必須 `dynamic(..., { ssr: false })`」 | `dynamic()` 是 React／Next.js API，2026-08-27 遷移後已無 React。改用 `src/components/map/` 的 client-side 島嶼，見 §13 |
 
 ---
 
