@@ -26,9 +26,9 @@
  * `payableNights === 0` 的情況必須由呼叫端短路，永遠不會傳進這裡：
  * `nights` 的型別是 `1 | 2`，編譯期已經排除 0，這裡只是把這件事寫清楚。
  */
-const WEEKDAY_CAPS_GENERAL: readonly number[] = [800, 1200]
-const WEEKDAY_CAPS_OFFSHORE: readonly number[] = [1000, 1500]
-const BIRTHDAY_CAP = 1200
+export const WEEKDAY_CAPS_GENERAL: readonly number[] = [800, 1200]
+export const WEEKDAY_CAPS_OFFSHORE: readonly number[] = [1000, 1500]
+export const BIRTHDAY_CAP = 1200
 
 export type SubsidyInput = {
   nightlyRate: number

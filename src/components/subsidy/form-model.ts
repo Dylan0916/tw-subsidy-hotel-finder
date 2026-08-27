@@ -1,3 +1,4 @@
+import type { NightBreakdown } from '@/lib/subsidy/calc'
 import { BIRTHDAY_WINDOW, EXCLUDED_RANGES, WEEKDAY_WINDOW } from '@/lib/subsidy/eligible-nights'
 import { formatWindow } from '@/lib/subsidy/format-window'
 import { parseNightlyRate } from '@/lib/subsidy/rate'
@@ -29,8 +30,26 @@ const MISSING_RATE_MESSAGE = '請填入每晚房價，要是大於 0 的整數�
 const ESTIMATE_NOTE =
   '折抵金額依你填入的每晚房價估算。實際房價，以及這家旅宿是否參與活動，一律以旅宿與交通部觀光署官網公告為準。'
 
+/**
+ * 住宿晚數上限。獎助最多給付兩晚，超過這個上限的長住不會有更多合格晚數，
+ * 只會把 lib/subsidy/eligible-nights.ts 的 listNights 攤平成更多天、算得更久，
+ * 且訊息裡的「N 晚不符合平日資格」會出現不合理的大數字。
+ */
+const MAX_STAY_NIGHTS = 60
+const STAY_TOO_LONG_MESSAGE = `住宿長度請控制在 ${MAX_STAY_NIGHTS} 晚以內。`
+const MILLISECONDS_PER_NIGHT = 24 * 60 * 60 * 1000
+
 function amount(value: number): string {
   return `${value.toLocaleString('zh-TW')} 元`
+}
+
+/**
+ * 讓漏掉的 reason 在 typecheck 就爆：switch 窮盡 StaySubsidy 的兩個 reason 後，
+ * default 分支的型別會被收斂成 never，之後若 lib 新增第三個 reason，
+ * 這裡會編譯失敗，而不是靜靜落入某個既有分支。
+ */
+function assertNeverReason(reason: never): never {
+  throw new Error(`未處理的試算失敗原因: ${String(reason)}`)
 }
 
 function noEligibleNightMessage(): string {
@@ -43,13 +62,9 @@ function noEligibleNightMessage(): string {
   )
 }
 
-function buildNightLine(night: {
-  night: 1 | 2
-  rate: number
-  weekdayDiscount: number
-  birthdayDiscount: number
-  paid: number
-}): string {
+function buildNightLine(
+  night: Pick<NightBreakdown, 'night' | 'rate' | 'weekdayDiscount' | 'birthdayDiscount' | 'paid'>,
+): string {
   const parts: string[] = []
 
   if (night.weekdayDiscount > 0) {
@@ -110,6 +125,12 @@ export function buildCalculatorView(input: CalculatorInput): CalculatorView {
     return { kind: 'incomplete', message: '退房日必須晚於入住日。' }
   }
 
+  const nightsSpan = Math.round((checkOut.getTime() - checkIn.getTime()) / MILLISECONDS_PER_NIGHT)
+
+  if (nightsSpan > MAX_STAY_NIGHTS) {
+    return { kind: 'incomplete', message: STAY_TOO_LONG_MESSAGE }
+  }
+
   if (parseNightlyRate(input.nightlyRate) === null) {
     return { kind: 'incomplete', message: MISSING_RATE_MESSAGE }
   }
@@ -123,14 +144,18 @@ export function buildCalculatorView(input: CalculatorInput): CalculatorView {
   })
 
   if (!stay.available) {
-    // invalid-rate 在這裡走不到，上面已經先用 parseNightlyRate 擋過。保留這個
-    // 分支是因為 StaySubsidy 的聯集有兩個 reason，漏掉一個會在型別上被當成
-    // 已處理，之後 lib 若新增 reason 也不會有任何提示。
-    if (stay.reason === 'invalid-rate') {
-      return { kind: 'incomplete', message: MISSING_RATE_MESSAGE }
-    }
+    switch (stay.reason) {
+      case 'invalid-rate':
+        // 這裡走不到，上面已經先用 parseNightlyRate 擋過，但分支仍要寫出來，
+        // 讓下面的 exhaustive switch 成立。
+        return { kind: 'incomplete', message: MISSING_RATE_MESSAGE }
 
-    return { kind: 'unavailable', message: noEligibleNightMessage() }
+      case 'no-eligible-night':
+        return { kind: 'unavailable', message: noEligibleNightMessage() }
+
+      default:
+        return assertNeverReason(stay.reason)
+    }
   }
 
   const lines: string[] = []
@@ -148,14 +173,14 @@ export function buildCalculatorView(input: CalculatorInput): CalculatorView {
 
   if (stay.nights.unusedQualifyingNights > 0) {
     lines.push(
-      `另有 ${stay.nights.unusedQualifyingNights} 晚符合平日資格但領不到：` +
+      `另有 ${stay.nights.unusedQualifyingNights.toLocaleString('zh-TW')} 晚符合平日資格但領不到：` +
         `平日住宿獎助每人最多兩晚，而且那兩晚必須連續入住。`,
     )
   }
 
   if (stay.nights.ineligibleNights > 0) {
     lines.push(
-      `這個區間有 ${stay.nights.ineligibleNights} 晚不符合平日資格，可能是週五、週六、連假，或落在活動期間外。`,
+      `這個區間有 ${stay.nights.ineligibleNights.toLocaleString('zh-TW')} 晚不符合平日資格，可能是週五、週六、連假，或落在活動期間外。`,
     )
   }
 

@@ -182,10 +182,12 @@ if (inlineModuleScripts > 0) {
 
 const sampleJsAssets = listExternalJsAssets(sampleHtml)
 
-if (sampleJsAssets.length > 1) {
+// 詳細頁現在一定要有試算器島嶼，所以下限與上限都要查：0 個代表試算器整個
+// 消失（spec §9.3 的要求沒被滿足），2 個以上代表多載入了不該有的東西。
+if (sampleJsAssets.length !== 1) {
   console.error(
-    `旅宿詳細頁引用了 ${sampleJsAssets.length} 個 JS chunk：${sampleJsAssets.join('、')}。` +
-      `詳細頁只該載入試算器島嶼一個。`,
+    `旅宿詳細頁引用了 ${sampleJsAssets.length} 個 JS chunk：${sampleJsAssets.join('、') || '（無）'}。` +
+      `詳細頁應該剛好載入試算器島嶼一個，不多不少。`,
   )
   process.exit(1)
 }

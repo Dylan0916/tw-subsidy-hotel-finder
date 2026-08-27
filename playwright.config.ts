@@ -21,8 +21,11 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4321',
-    channel: 'chrome',
     ...devices['Desktop Chrome'],
+    // channel 要放在展開之後：devices['Desktop Chrome'] 目前沒有 channel
+    // 欄位，但展開順序決定誰蓋過誰，放前面只是巧合沒事，放後面才是真的保證
+    // 用系統 Chrome，不是 Playwright 自帶的 Chromium。
+    channel: 'chrome',
   },
   webServer: {
     command: 'bun run build && bun run preview',

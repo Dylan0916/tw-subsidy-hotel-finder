@@ -47,6 +47,13 @@ describe('buildCalculatorView', () => {
     expect(result.kind === 'incomplete' && result.message).toContain('退房日')
   })
 
+  it('should reject a stay longer than 60 nights', () => {
+    const result = buildCalculatorView({ ...BASE_INPUT, checkOut: '2026-11-13' })
+
+    expect(result.kind).toBe('incomplete')
+    expect(result.kind === 'incomplete' && result.message).toContain('60 晚')
+  })
+
   it('should ask for a rate when the rate is zero', () => {
     const result = buildCalculatorView({ ...BASE_INPUT, nightlyRate: '0' })
 
