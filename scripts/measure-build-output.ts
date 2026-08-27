@@ -6,6 +6,48 @@ import { readMeta } from '../lib/data/build-time'
 const ESCALATION_BYTES = 500 * 1024 * 1024
 
 const out = join(process.cwd(), 'dist')
+
+/**
+ * 詳細頁的 JS 預算。
+ *
+ * 這裡刻意不再是「零 JS」：spec §9.3 要求詳細頁有帶入該家房價的試算器，
+ * 試算器要能輸入就一定要 JS。改成三條可量測的界線，擋的還是同一件事，
+ * 也就是有人讓 4,288 頁載入不該載入的東西。
+ *
+ * 上限設成實測值的兩倍餘裕。超過代表有人把大東西 import 進試算器島嶼，
+ * 例如整個 index.json 的型別以外的執行期資料，或第二份計畫的地圖程式庫。
+ */
+const DETAIL_JS_BUDGET_BYTES = 12 * 1024
+
+/**
+ * 允許出現在詳細頁的 chunk 檔名前綴。Astro 用元件檔名當 chunk 名稱，
+ * 所以這個前綴等於「詳細頁只能載入試算器島嶼」。第二份計畫的地圖島嶼
+ * 若被掛錯位置，檔名會是別的，這條就會擋下來。
+ */
+const DETAIL_JS_CHUNK_PREFIX = 'SubsidyCalculator.astro'
+
+function listExternalJsAssets(html: string): string[] {
+  return [...html.matchAll(/["'(]\/_astro\/([^"')\s\\]+)/g)]
+    .map((match) => match[1])
+    .filter((asset): asset is string => asset !== undefined && asset.endsWith('.js'))
+}
+
+/**
+ * 有內容的內嵌 module script。帶 src 的不算，那是外部 chunk 的引用。
+ *
+ * 這條要擋的是 Astro 的預設行為：小的 script 會被整份寫進 HTML，而詳細頁有
+ * 4,288 頁，內嵌等於複製 4,288 份且瀏覽器無法跨頁快取。
+ * astro.config.mjs 的 assetsInlineLimit: 0 關掉了它，這個函式負責確認它
+ * 沒有被改回來。
+ */
+function countInlineModuleScripts(html: string): number {
+  return [...html.matchAll(/<script\b([^>]*)>/gu)].filter((match) => {
+    const attributes = match[1] ?? ''
+
+    return attributes.includes('type="module"') && !attributes.includes('src=')
+  }).length
+}
+
 const hotelDir = join(out, 'hotel')
 
 type OutputStats = { bytes: number; files: number; hotelHtml: number; hotelBytes: number; html: number }
@@ -115,12 +157,9 @@ if (missingCityPages.length > 0) {
 console.log(`縣市頁：${cityCount.toLocaleString('zh-TW')} 個全部存在`)
 
 /**
- * 抽樣的旅宿詳細頁不可引用任何 JS。這是本次遷移的核心目標，寫成斷言而不是
- * 只寫在 spec 裡，因為只寫在文件裡的目標會被後續計畫悄悄侵蝕。
- *
- * 刻意是逐頁而非全站的檢查：第二份計畫會為地圖頁加入島嶼 JS，全站式的
- * 「dist/ 底下沒有 .js」會因為一個完全正確的理由而失敗。要防的是有人讓
- * 詳細頁載入島嶼 JS，那個錯誤要乘以 4,288 頁。
+ * 抽樣的旅宿詳細頁的 JS 界線。刻意是逐頁而非全站的檢查：/subsidy 與第二份
+ * 計畫的地圖頁都會合理地載入 JS，全站式的檢查會因為一個完全正確的理由而失敗。
+ * 要防的是有人讓詳細頁載入不該載入的東西，那個成本要乘以 4,288 頁。
  */
 const sampleHotelDir = readdirSync(hotelDir).sort()[0]
 
@@ -130,19 +169,74 @@ if (sampleHotelDir === undefined) {
 }
 
 const sampleHtml = readFileSync(join(hotelDir, sampleHotelDir, 'index.html'), 'utf-8')
-const sampleJsAssets = [...sampleHtml.matchAll(/["'(]\/_astro\/([^"')\s\\]+)/g)]
-  .map((match) => match[1])
-  .filter((asset): asset is string => asset !== undefined && asset.endsWith('.js'))
+const inlineModuleScripts = countInlineModuleScripts(sampleHtml)
 
-if (sampleJsAssets.length > 0) {
+if (inlineModuleScripts > 0) {
   console.error(
-    `旅宿詳細頁引用了 ${sampleJsAssets.length} 個 JS 檔案：${sampleJsAssets.join('、')}。` +
-      `詳細頁必須是零 JS，這個成本要乘以 ${expectedHotelPages.toLocaleString('zh-TW')} 頁。`,
+    `旅宿詳細頁有 ${inlineModuleScripts} 個內嵌的 module script。內嵌的 JS 會被複製到` +
+      `每一頁，${expectedHotelPages.toLocaleString('zh-TW')} 頁就是複製同樣多份，` +
+      `而且瀏覽器無法跨頁快取。檢查 astro.config.mjs 的 vite.build.assetsInlineLimit 是否為 0。`,
   )
   process.exit(1)
 }
 
-console.log(`樣本旅宿頁（${sampleHotelDir}）引用的 JS：0 個`)
+const sampleJsAssets = listExternalJsAssets(sampleHtml)
+
+if (sampleJsAssets.length > 1) {
+  console.error(
+    `旅宿詳細頁引用了 ${sampleJsAssets.length} 個 JS chunk：${sampleJsAssets.join('、')}。` +
+      `詳細頁只該載入試算器島嶼一個。`,
+  )
+  process.exit(1)
+}
+
+const unexpectedChunks = sampleJsAssets.filter((asset) => !asset.startsWith(DETAIL_JS_CHUNK_PREFIX))
+
+if (unexpectedChunks.length > 0) {
+  console.error(
+    `旅宿詳細頁引用了不該出現的 chunk：${unexpectedChunks.join('、')}。` +
+      `詳細頁只允許前綴為 ${DETAIL_JS_CHUNK_PREFIX} 的 chunk，也就是試算器島嶼。`,
+  )
+  process.exit(1)
+}
+
+const sampleJsBytes = sampleJsAssets.reduce(
+  (sum, asset) => sum + statSync(join(out, '_astro', asset)).size,
+  0,
+)
+
+console.log(
+  `樣本旅宿頁（${sampleHotelDir}）的 JS：${sampleJsAssets.length} 個 chunk，` +
+    `共 ${(sampleJsBytes / 1024).toFixed(1)}KB（上限 ${(DETAIL_JS_BUDGET_BYTES / 1024).toFixed(0)}KB）`,
+)
+
+if (sampleJsBytes > DETAIL_JS_BUDGET_BYTES) {
+  console.error(
+    `旅宿詳細頁的 JS 共 ${sampleJsBytes.toLocaleString('zh-TW')} bytes，` +
+      `超過上限 ${DETAIL_JS_BUDGET_BYTES.toLocaleString('zh-TW')} bytes。` +
+      `這個成本要乘以 ${expectedHotelPages.toLocaleString('zh-TW')} 頁的下載與解析。`,
+  )
+  process.exit(1)
+}
+
+/**
+ * /about 沒有任何互動，不該有 JS。這條與詳細頁那組分開檢查，因為它擋的是
+ * 另一種退化：有人把島嶼掛進 BaseLayout，那會讓每一頁都載入 JS，而詳細頁
+ * 那組檢查會因為前綴仍然相符而放過。
+ */
+const aboutHtml = readFileSync(join(out, 'about', 'index.html'), 'utf-8')
+const aboutJsAssets = listExternalJsAssets(aboutHtml)
+const aboutInlineScripts = countInlineModuleScripts(aboutHtml)
+
+if (aboutJsAssets.length > 0 || aboutInlineScripts > 0) {
+  console.error(
+    `/about 引用了 ${aboutJsAssets.length} 個外部 chunk 與 ${aboutInlineScripts} 個內嵌 script。` +
+      `這一頁沒有互動，應該是零 JS。島嶼可能被掛進了 BaseLayout。`,
+  )
+  process.exit(1)
+}
+
+console.log('/about 的 JS：0 個')
 
 /**
  * Astro 為 src/pages/404.astro 產出的檔案。它不是路由表裡的路由，
