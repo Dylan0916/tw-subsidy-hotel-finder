@@ -1,0 +1,165 @@
+---
+import { BIRTHDAY_WINDOW, WEEKDAY_WINDOW } from '@/lib/subsidy/eligible-nights'
+import { formatWindow } from '@/lib/subsidy/format-window'
+
+/**
+ * 折抵試算器。
+ *
+ * rate 給了就預先填進房價欄位，isOffshore 給了就預選地區。兩個都選填，因為
+ * /subsidy 的獨立試算器沒有特定旅宿。
+ *
+ * 地區的 radio 在詳細頁也保持可切換，不做成唯讀：只有一條程式路徑、沒有隱藏
+ * 狀態。代價是使用者可以在非離島旅宿的頁面切到離島，這由「這是估算」的文案
+ * 承擔。
+ *
+ * 日期欄位刻意不預填也不設 min 與 max。預填會被讀成推薦某個住宿日；min 與 max
+ * 在部分瀏覽器只是建議值，而 form-model.ts 本來就必須處理活動期間外的日期，
+ * 把這條規則收在一個地方比分散在兩處可靠。
+ */
+type Props = {
+  rate?: number | null
+  isOffshore?: boolean
+}
+
+const { rate = null, isOffshore = false } = Astro.props
+
+// 0 與 null 都當成未公告，不預填。理由與 lib/subsidy/rate.ts 相同：
+// 把 0 填進去會讓使用者以為那是這家的房價。
+const prefilledRate = rate !== null && rate > 0 ? `${rate}` : ''
+---
+
+<section data-subsidy-calculator>
+  <h2>折抵試算</h2>
+
+  <form data-calc-form>
+    <p>
+      <label>
+        入住日
+        <input type="date" name="checkIn" />
+      </label>
+    </p>
+    <p>
+      <label>
+        退房日
+        <input type="date" name="checkOut" />
+      </label>
+    </p>
+    <p>
+      <label>
+        每晚房價（元）
+        <input
+          type="number"
+          name="nightlyRate"
+          min="1"
+          step="1"
+          inputmode="numeric"
+          value={prefilledRate}
+        />
+      </label>
+    </p>
+    <fieldset>
+      <legend>地區</legend>
+      <label>
+        <input type="radio" name="isOffshore" value="0" checked={!isOffshore} />
+        一般地區
+      </label>
+      <label>
+        <input type="radio" name="isOffshore" value="1" checked={isOffshore} />
+        離島
+      </label>
+    </fieldset>
+    <p>
+      <label>
+        <input type="checkbox" name="hasBirthdayVoucher" />
+        我有生日券（需中籤）
+      </label>
+    </p>
+  </form>
+
+  <output data-calc-output aria-live="polite">
+    <p>請選擇入住日與退房日，並填入每晚房價。</p>
+  </output>
+
+  <noscript>
+    <p>
+      {`試算需要 JavaScript。平日住宿獎助活動期間 ${formatWindow(WEEKDAY_WINDOW)}，一般地區第 1 晚最多折 800 元、第 2 晚最多折 1,200 元，離島為 1,000 元與 1,500 元。生日券獎助活動期間 ${formatWindow(BIRTHDAY_WINDOW)}，每人限一晚、最多折 1,200 元。`}
+    </p>
+  </noscript>
+</section>
+
+<script>
+  import {
+    buildCalculatorView,
+    type CalculatorView,
+  } from '@/src/components/subsidy/form-model'
+
+  const root = document.querySelector<HTMLElement>('[data-subsidy-calculator]')
+  const form = root === null ? null : root.querySelector<HTMLFormElement>('[data-calc-form]')
+  const output = root === null ? null : root.querySelector<HTMLElement>('[data-calc-output]')
+
+  /** FormData 的值可能是 File，這裡只要字串，其餘一律視為未填。 */
+  function readString(data: FormData, key: string): string {
+    const value = data.get(key)
+
+    return typeof value === 'string' ? value : ''
+  }
+
+  /**
+   * 用 createElement 加 textContent 組畫面，不用 innerHTML。
+   * 這些文字裡有使用者填進來的數字，innerHTML 會多開一條沒必要的注入路徑。
+   */
+  function renderNodes(view: CalculatorView): Node[] {
+    if (view.kind !== 'result') {
+      const paragraph = document.createElement('p')
+      paragraph.textContent = view.message
+
+      return [paragraph]
+    }
+
+    const headline = document.createElement('p')
+    headline.textContent = view.headline
+
+    const list = document.createElement('ul')
+
+    for (const line of view.lines) {
+      const item = document.createElement('li')
+      item.textContent = line
+      list.append(item)
+    }
+
+    const note = document.createElement('p')
+    note.textContent = view.note
+
+    return [headline, list, note]
+  }
+
+  function render(): void {
+    if (form === null || output === null) {
+      return
+    }
+
+    const data = new FormData(form)
+
+    const view = buildCalculatorView({
+      checkIn: readString(data, 'checkIn'),
+      checkOut: readString(data, 'checkOut'),
+      nightlyRate: readString(data, 'nightlyRate'),
+      isOffshore: readString(data, 'isOffshore') === '1',
+      hasBirthdayVoucher: data.get('hasBirthdayVoucher') !== null,
+    })
+
+    output.replaceChildren(...renderNodes(view))
+  }
+
+  if (form !== null) {
+    // 只聽 input 事件。date、number、radio、checkbox 在現代瀏覽器都會發
+    // input，再聽 change 只會讓同一次操作重畫兩次。
+    form.addEventListener('input', render)
+
+    // 表單沒有 submit 按鈕，但在文字欄位按 Enter 仍會送出並重新載入頁面，
+    // 那會清掉使用者剛填的內容。
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+    })
+  }
+</script>
