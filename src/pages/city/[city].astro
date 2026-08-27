@@ -1,0 +1,20 @@
+---
+import BaseLayout from '@/src/layouts/BaseLayout.astro'
+import CityHotels from '@/src/components/CityHotels.astro'
+import { readCityHotels, readMeta } from '@/lib/data/build-time'
+
+export function getStaticPaths() {
+  // 從 meta.cityCounts 取得，不硬寫 22 縣市常數。硬寫會與 pipeline 的
+  // districts.ts::CITIES 形成第二個真實來源，兩份清單遲早不一致。
+  return Object.keys(readMeta().cityCounts).map((city) => ({
+    params: { city },
+    props: { city, hotels: readCityHotels(city) },
+  }))
+}
+
+const { city, hotels } = Astro.props
+---
+
+<BaseLayout>
+  <CityHotels city={city} hotels={hotels} />
+</BaseLayout>
