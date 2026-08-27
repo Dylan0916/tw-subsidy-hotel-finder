@@ -576,7 +576,7 @@ URL 形狀已在 scratchpad 實測（`astro@7.2.8`，未加任何設定）：
 
 #### 實測結果補充（2026-08-27）
 
-量測方式：先把舊的 `dist/` 搬走（`mv dist .superpowers/dist-task9-run1`），
+量測方式：先用 `mv`（不用 `rm -rf`）把舊的 `dist/` 搬到暫存路徑清空，
 再跑一次乾淨的 `bun run build`，接著跑 `bun run measure:build` 與樣本頁量測
 腳本（見本任務 Step 1 至 Step 3）。
 
@@ -596,11 +596,19 @@ URL 形狀已在 scratchpad 實測（`astro@7.2.8`，未加任何設定）：
 第二次乾淨重跑量到約 3.5 秒，讀者不應把單一數字當成硬性上限。
 
 **與 Task 1 的 11.2 MB 對照，差距的原因**：Task 1 只量了 4,289 頁（4,288
-旅宿頁加 1 個 404 頁，因為 Task 2 至 Task 7 的縣市頁、`/subsidy`、`/about`
-當時還沒做），量出 11.2 MB、4,313 個檔案。本次是 Task 8 全部完工後的完整
-量測，4,314 頁、4,338 個檔案，多出的 22 個縣市頁、`/subsidy`、`/about`
-與它們各自的 `index.html` 就是 13.1 MB 比 11.2 MB 多出約 1.9 MB 的來源，
-不是量測方式改變或退步。
+旅宿頁加 1 個 404 頁，因為 Task 2 至 Task 7 的縣市頁、首頁、`/subsidy`、
+`/about` 當時還沒做），量出 11.2 MB、4,313 個檔案。本次是 Task 8 全部完工
+後的完整量測，4,314 頁、4,338 個檔案，多出的 25 個檔案（4,338 − 4,313）
+正好是 22 個縣市頁加首頁加 `/subsidy` 加 `/about`。用 `statSync` 逐路由拆解
+（不用 `du`，理由見 §15.1）：`dist/hotel/` 6.939 MB、`dist/data/` 4.298 MB、
+`dist/city/` 1.847 MB、`dist/index.html` 0.003 MB、`dist/subsidy/`
+0.003 MB、`dist/about/` 0.002 MB、`dist/_astro/` 0.009 MB，合計約 13.10 MB，
+與 `measure:build` 回報的 13.1 MB 一致。`dist/hotel/` 6.939 MB 與 Task 1
+量到的 6.9 MB 幾乎相同，本次新增的縣市頁、首頁、`/subsidy`、`/about` 合計
+約 1.86 MB，就是總量從 11.2 MB 成長到 13.1 MB 的主要來源。`dist/data/`
+從 Task 1 描述的約 5.6 MB 降到本次的 4.298 MB，這個差異來自每日資料
+pipeline 內容本身的變動（旅宿家數、資料時間點不同），與本次遷移或路由
+增加無關，不納入上述的路由成長解釋。
 
 旅宿頁三項核心指標（JS、首次造訪、邊際成本）全部達標，而且實測數字比
 §3.3「遷移後預期」更好：預期首次造訪約 19 KB（HTML 約 10 KB 加 CSS 約
