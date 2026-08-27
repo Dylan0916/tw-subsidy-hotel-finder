@@ -12,10 +12,13 @@
     "dev": "astro dev",
     "prebuild": "bun run scripts/copy-data-to-public.ts",
     "build": "astro build",
+    "preview": "astro preview --port 4321",
+    "test:e2e": "playwright test",
     "measure:build": "bun run scripts/measure-build-output.ts"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
+    "@playwright/test": "^1.62.1",
     "@types/bun": "latest",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"
