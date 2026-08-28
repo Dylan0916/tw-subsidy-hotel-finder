@@ -170,6 +170,9 @@ function buildCountLine(view: ExploreView): HTMLElement {
 function buildEmptyState(): HTMLElement {
   const wrapper = document.createElement('div')
   wrapper.className = 'card'
+  // .card 預設是 display: flex（橫向排卡片內容），這裡只是純文字說明，
+  // 需要覆寫成 block 讓兩個 <p> 上下排列，而不是被排成同一行。
+  wrapper.style.display = 'block'
 
   const heading = document.createElement('p')
   heading.textContent = '這個範圍與條件下沒有符合的旅宿。'
@@ -191,6 +194,12 @@ function buildWithoutCoordinatesSection(
   }
 
   const section = document.createElement('section')
+  // 這個 section 掛在 [data-explore-list] 之外的位置，卡片直接 append 進來，
+  // 不繼承父層的 flex column + gap，這裡補上相同版面設定，否則卡片邊框會
+  // 0 間距互相貼在一起。
+  section.style.display = 'flex'
+  section.style.flexDirection = 'column'
+  section.style.gap = '0.5rem'
 
   const heading = document.createElement('h2')
   heading.className = 'card-title'
