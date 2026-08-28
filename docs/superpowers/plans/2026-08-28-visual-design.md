@@ -3054,7 +3054,7 @@ Leaflet 的 `CircleMarkerOptions` 收字串色值，**不吃 CSS 變數**，所�
 
 - [ ] **Step 1: 改 pin 樣式常數**
 
-`src/components/map/leaflet-map.ts` 第 32 行到第 43 行附近的樣式常數整段替換。實作者需要先讀該檔案確認 `PIN_STYLE_HIGHLIGHTED` 的完整內容。
+`src/components/map/leaflet-map.ts` 第 32 行到第 46 行的樣式常數整段替換。
 
 替換前：
 
@@ -3070,7 +3070,9 @@ const PIN_STYLE: L.CircleMarkerOptions = {
 const PIN_STYLE_HIGHLIGHTED: L.CircleMarkerOptions = {
   radius: PIN_RADIUS + 3,
   weight: 2,
-  ...
+  color: '#b91c1c',
+  fillColor: '#ef4444',
+  fillOpacity: 1,
 }
 ```
 
@@ -3080,7 +3082,7 @@ const PIN_STYLE_HIGHLIGHTED: L.CircleMarkerOptions = {
 const PIN_RADIUS = 6
 
 /**
- * pin 的顏色。
+ * 一般 pin 的顏色。
  *
  * Leaflet 的 CircleMarkerOptions 收字串色值，不吃 CSS 變數，所以不能寫
  * var(--pin-fill)。兩組色值與 tokens.css 的 --pin-fill／--pin-stroke
@@ -3088,6 +3090,11 @@ const PIN_RADIUS = 6
  *
  * 淺色用 teal-600 填、teal-800 描邊；深色用 teal-500 填、teal-300 描邊。
  * 深色底上需要更亮才看得清楚。
+ *
+ * 強調中的 pin（PIN_STYLE_HIGHLIGHTED）刻意不跟著主題變色，維持既有的紅色。
+ * 它的作用是跟一般 pin 有強烈的顏色反差好讓使用者一眼找到，套用主色的
+ * 藍綠色反而會讓強調色跟一般色系太接近、辨識度變差。這是既有設計，本次
+ * 只換一般 pin 的顏色，不改強調色的語意。
  */
 const PIN_COLORS = {
   light: { stroke: 'oklch(43.7% 0.078 188.216)', fill: 'oklch(60% 0.118 184.704)' },
@@ -3106,13 +3113,13 @@ function pinStyle(theme: ThemeName): L.CircleMarkerOptions {
   }
 }
 
-function pinStyleHighlighted(theme: ThemeName): L.CircleMarkerOptions {
-  return {
-    ...pinStyle(theme),
-    radius: PIN_RADIUS + 3,
-    weight: 2,
-    fillOpacity: 1,
-  }
+/** 強調中的 pin。顏色維持既有的紅色，不隨主題改變，理由見上方常數的註解。 */
+const PIN_STYLE_HIGHLIGHTED: L.CircleMarkerOptions = {
+  radius: PIN_RADIUS + 3,
+  weight: 2,
+  color: '#b91c1c',
+  fillColor: '#ef4444',
+  fillOpacity: 1,
 }
 
 /** 畫面目前實際是深色還是淺色。判斷方式與 BaseLayout 的 inline script 一致。 */
@@ -3130,19 +3137,51 @@ function currentTheme(): ThemeName {
 }
 ```
 
-`PIN_STYLE_HIGHLIGHTED` 原本的 `fillOpacity` 若不是 `1`，改成原本的值，不要照抄本計畫的 `1`。實作者要以檔案裡的實際值為準。
+- [ ] **Step 2: 讓 createMap 內部用當下主題的一般樣式**
 
-- [ ] **Step 2: 讓 createMap 內部用當下主題的樣式**
-
-`createMap` 裡所有用到 `PIN_STYLE` 與 `PIN_STYLE_HIGHLIGHTED` 的地方，改成呼叫 `pinStyle(theme)` 與 `pinStyleHighlighted(theme)`，其中 `theme` 是一個閉包變數：
-
-在 `createMap` 函式開頭加：
+`createMap` 函式開頭（`const map = L.map(...)` 之前）加：
 
 ```ts
   let theme = currentTheme()
 ```
 
-然後把所有 `PIN_STYLE` 換成 `pinStyle(theme)`、`PIN_STYLE_HIGHLIGHTED` 換成 `pinStyleHighlighted(theme)`。
+`PIN_STYLE` 這個名字在原檔案裡被用在兩個地方，逐一改成 `pinStyle(theme)`：
+
+第一處，`setPins` 函式內建立 pin 的迴圈：
+
+替換前：
+
+```ts
+      const pin = L.circleMarker([entry.lat, entry.lng], PIN_STYLE)
+```
+
+替換後：
+
+```ts
+      const pin = L.circleMarker([entry.lat, entry.lng], pinStyle(theme))
+```
+
+第二處，`setHighlighted` 方法裡把前一個強調的 pin 還原成一般樣式：
+
+替換前：
+
+```ts
+    setHighlighted(id: string | null): void {
+      if (highlightedId !== null) {
+        pinsById.get(highlightedId)?.setStyle(PIN_STYLE)
+      }
+```
+
+替換後：
+
+```ts
+    setHighlighted(id: string | null): void {
+      if (highlightedId !== null) {
+        pinsById.get(highlightedId)?.setStyle(pinStyle(theme))
+      }
+```
+
+`setHighlighted` 裡設成強調樣式的那一行（`pin.setStyle(PIN_STYLE_HIGHLIGHTED)`）**不改**：`PIN_STYLE_HIGHLIGHTED` 維持常數，不是函式，因為它不隨主題變化。
 
 - [ ] **Step 3: 在 MapHandle 加 refreshPinStyle**
 
@@ -3150,7 +3189,8 @@ function currentTheme(): ThemeName {
 
 ```ts
   /**
-   * 依當下主題重畫所有 pin 的樣式。
+   * 依當下主題重畫所有一般 pin 的顏色。強調中的 pin 不受影響，它的顏色
+   * 不隨主題變化。
    *
    * Leaflet 收字串色值不吃 CSS 變數，所以切換深色模式時 CSS 那一套不會
    * 影響已經畫好的 pin，必須主動重設。
@@ -3164,16 +3204,19 @@ function currentTheme(): ThemeName {
     refreshPinStyle(): void {
       theme = currentTheme()
 
-      // 逐一重設既有 pin 的樣式，不整批重畫。重畫要把 4,284 個 marker
+      // 逐一重設既有 pin 的樣式，不整批重畫。重畫要把 4,284 個 pin
       // 全部移除再重建，實測建立一次是 32 到 36 毫秒，切換主題不值得付
-      // 那個成本，而且會讓目前強調的 pin 掉回普通樣式。
-      for (const [id, marker] of markers) {
-        marker.setStyle(id === highlightedId ? pinStyleHighlighted(theme) : pinStyle(theme))
+      // 那個成本。強調中的那個維持紅色不變，只換其餘的一般樣式，這樣
+      // 目前正在強調的 pin 不會被這次呼叫誤還原成一般樣式。
+      for (const [id, pin] of pinsById) {
+        if (id !== highlightedId) {
+          pin.setStyle(pinStyle(theme))
+        }
       }
     },
 ```
 
-`markers` 與 `highlightedId` 是 `createMap` 裡既有的閉包變數。實作者要先讀檔案確認它們的實際名稱與型別，若名稱不同，用實際名稱。若 `markers` 不是 `Map<string, L.CircleMarker>` 而是別的結構，依實際結構調整迴圈寫法。
+`pinsById` 與 `highlightedId` 是 `createMap` 裡既有的閉包變數（`pinsById: Map<string, L.CircleMarker>`，見該檔案第 77 行到第 78 行），本步驟直接沿用，不需要重新命名。
 
 - [ ] **Step 4: 在 app.ts 監聽 themechange**
 
