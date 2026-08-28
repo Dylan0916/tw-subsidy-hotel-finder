@@ -75,6 +75,29 @@ test('再按一次會切回另一個主題', async ({ page }) => {
   expect(second === 'dark' || second === 'light').toBe(true)
 })
 
+test.describe('系統偏好深色，使用者沒手動選過主題', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test('畫面跟著系統變深色，且不寫入 data-theme', async ({ page }) => {
+    await page.goto('/about')
+
+    const html = page.locator('html')
+
+    // 使用者沒手動選過，畫面應該完全依賴 prefers-color-scheme media query，
+    // 不能出現 data-theme 屬性，否則就代表某個地方誤把系統偏好寫進去了。
+    await expect(html).not.toHaveAttribute('data-theme', /.+/u)
+
+    const backgroundColor = await page.evaluate(
+      () => window.getComputedStyle(document.body).backgroundColor,
+    )
+
+    // 深色模式的 --page-bg 是深色調，不會是白色。這裡不斷言精確色值
+    // （oklch 換算出的 rgb 字串跟著色票調整就會變），只斷言「不是淺色」，
+    // 守住的是「media query 真的生效」這件事。
+    expect(backgroundColor).not.toBe('rgb(255, 255, 255)')
+  })
+})
+
 test('手機視窗下地圖收進覆蓋層，打開後磁磚有正確尺寸', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

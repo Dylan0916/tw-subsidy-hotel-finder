@@ -39,7 +39,10 @@ export function parseTokens(cssPath: string): Map<string, Oklch> {
 }
 
 /**
- * 純白與純黑不是 oklch 字面值，所以不會被 TOKEN_PATTERN 抓到，
- * 但對比度計算需要它們。用 oklch 表示法補上，數值與 CSS 的 white／black 等價。
+ * 純白這個獨立常數給「黑對白的對比度應該是已知最大值 21」這條數學
+ * sanity check 用，不依賴 tokens.css 裡有沒有對應的 token。
+ * tokens.css 裡的 --surface 本身就寫成 oklch(100% 0 0)，會被
+ * TOKEN_PATTERN 正常解析到，兩者數值相同，這裡只是為了讓那條 sanity
+ * check 不必先去解析檔案就能單獨成立。
  */
 export const WHITE: Oklch = { l: 100, c: 0, h: 0 }

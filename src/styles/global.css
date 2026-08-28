@@ -1,3 +1,14 @@
-@import 'tailwindcss';
+/* Tailwind 預設會自動掃全專案找 class 名稱，連 docs/ 底下的 markdown 文件
+   都掃到，導致文件裡拿來說明用的、長得像 class 名稱的字串被誤判成真的
+   要編譯的 class，白白吃掉 CSS 預算。用 @source not 排除 docs/ 目錄試過，
+   結果只擋掉一部分（一般 utility 候選字擋得掉，但 docs 裡以
+   var(--color-x-y) 形式出現的字串仍然會讓對應的 CSS 變數混進 dist，
+   懷疑是 Tailwind 對「theme 變數引用」的偵測跟一般 utility 候選字掃描是
+   兩條不同路徑，不完全受 @source not 管轄，未深入 oxide 原始碼證實，
+   這裡只記錄實測現象）。改成關掉自動偵測、只明確登記 src/ 這個目錄，
+   docs/、scripts/、tests/ 一律不掃，一勞永逸。 */
+@import 'tailwindcss' source(none);
+@source '../../src';
+
 @import './tokens.css';
 @import './components.css';
