@@ -38,3 +38,39 @@ test('點 pin 之後被強調的卡片真的畫出外框', async ({ page }) => {
   expect(outline.width).not.toBe('0px')
   expect(outline.style).not.toBe('none')
 })
+
+test('切換深色模式會改變 html 的 data-theme，重新載入後仍保留', async ({ page }) => {
+  await page.goto('/about')
+
+  const html = page.locator('html')
+  const toggle = page.getByRole('button', { name: /深色|淺色/u })
+
+  // 首次進站沒有存過值，data-theme 不存在，代表跟隨系統。
+  await expect(html).not.toHaveAttribute('data-theme', /.+/u)
+
+  await toggle.click()
+
+  const afterFirstClick = await html.getAttribute('data-theme')
+
+  expect(afterFirstClick === 'dark' || afterFirstClick === 'light').toBe(true)
+
+  await page.reload()
+
+  await expect(html).toHaveAttribute('data-theme', afterFirstClick ?? '')
+})
+
+test('再按一次會切回另一個主題', async ({ page }) => {
+  await page.goto('/about')
+
+  const html = page.locator('html')
+  const toggle = page.getByRole('button', { name: /深色|淺色/u })
+
+  await toggle.click()
+  const first = await html.getAttribute('data-theme')
+
+  await toggle.click()
+  const second = await html.getAttribute('data-theme')
+
+  expect(second).not.toBe(first)
+  expect(second === 'dark' || second === 'light').toBe(true)
+})

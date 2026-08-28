@@ -1,5 +1,6 @@
 ---
 import SiteFooter from '@/src/components/SiteFooter.astro'
+import SiteHeader from '@/src/components/SiteHeader.astro'
 import { readMeta } from '@/lib/data/build-time'
 import '@/src/styles/global.css'
 
@@ -22,8 +23,102 @@ const meta = readMeta()
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <script is:inline>
+      // 這段必須是 is:inline 且在 <head> 裡。Astro 預設會把行內 script 收進
+      // 外部 chunk 並延後執行，那樣來不及在畫面繪製前設定屬性，使用者會看到
+      // 閃一下錯的顏色。
+      //
+      // 切換按鈕的行為也寫在這裡而不是另開模組：量測腳本斷言旅宿詳細頁剛好
+      // 1 個 JS chunk、只允許 SubsidyCalculator 前綴，且 /about 零 chunk。
+      // 開一個會被打包的模組會同時打破三條斷言。
+      ;(function () {
+        var STORAGE_KEY = 'theme'
+
+        function readSaved() {
+          try {
+            var saved = localStorage.getItem(STORAGE_KEY)
+
+            return saved === 'light' || saved === 'dark' ? saved : null
+          } catch (error) {
+            // localStorage 在無痕模式或封鎖 site data 的瀏覽器會直接 throw。
+            // 刻意不做任何事：屬性不設定就是跟隨系統，那是正確的退路。
+            return null
+          }
+        }
+
+        function systemPrefersDark() {
+          return (
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+          )
+        }
+
+        /** 畫面目前實際是深色還是淺色。存過值就看存的，沒存過就看系統。 */
+        function effectiveTheme() {
+          var saved = readSaved()
+
+          if (saved !== null) {
+            return saved
+          }
+
+          return systemPrefersDark() ? 'dark' : 'light'
+        }
+
+        // 繪製前先套用存過的選擇。沒存過就不設屬性，讓 CSS 的
+        // prefers-color-scheme 那組生效。
+        var saved = readSaved()
+
+        if (saved !== null) {
+          document.documentElement.dataset.theme = saved
+        }
+
+        function syncToggleUi() {
+          var isDark = effectiveTheme() === 'dark'
+          var button = document.querySelector('[data-theme-toggle]')
+          var icon = document.querySelector('[data-theme-icon]')
+
+          if (button !== null) {
+            button.setAttribute('aria-label', isDark ? '切換到淺色模式' : '切換到深色模式')
+          }
+
+          if (icon !== null) {
+            icon.textContent = isDark ? '☀️' : '🌙'
+          }
+        }
+
+        function toggle() {
+          // 目標依「畫面目前實際是什麼」決定，不能只看 localStorage 有沒有值。
+          // 首次進站在系統深色下，localStorage 是空的，此時應該切到淺色。
+          var next = effectiveTheme() === 'dark' ? 'light' : 'dark'
+
+          document.documentElement.dataset.theme = next
+
+          try {
+            localStorage.setItem(STORAGE_KEY, next)
+          } catch (error) {
+            // 寫入失敗時當下的切換仍然生效，只是不會被記住。
+          }
+
+          syncToggleUi()
+
+          // 地圖的 pin 顏色是字串色值不吃 CSS 變數，需要主動重畫。
+          window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: next } }))
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+          syncToggleUi()
+
+          var button = document.querySelector('[data-theme-toggle]')
+
+          if (button !== null) {
+            button.addEventListener('click', toggle)
+          }
+        })
+      })()
+    </script>
   </head>
-  <body>
+  <body class="page">
+    <SiteHeader />
     <slot />
     <SiteFooter scrapedAt={meta.scrapedAt} />
   </body>

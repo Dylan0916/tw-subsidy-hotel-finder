@@ -65,6 +65,30 @@ function countInlineModuleScripts(html: string): number {
   }).length
 }
 
+/**
+ * 有內容且不帶 type="module" 的內嵌 script。
+ *
+ * 這條補的是 countInlineModuleScripts 的盲點：它只算 type="module" 的，
+ * 而 Astro 的 is:inline 產出的是不帶 type 的純 <script>，現行檢查完全
+ * 看不到。不處理的話 /about 明明有主題那段 inline JS，報告仍會印出
+ * 「0 個」，那是謊話。
+ */
+function countInlineClassicScripts(html: string): number {
+  return [...html.matchAll(/<script\b([^>]*)>/gu)].filter((match) => {
+    const attributes = match[1] ?? ''
+
+    return !attributes.includes('type="module"') && !attributes.includes('src=')
+  }).length
+}
+
+/**
+ * 每一頁都應該剛好有一段不帶 type 的內嵌 script，就是 BaseLayout 的主題那段。
+ *
+ * 多了代表有人又塞了 inline script 進 BaseLayout，那個成本要乘以 4,314 頁。
+ * 少了代表防閃屏的 script 不見了，深色模式會閃一下錯的顏色。
+ */
+const EXPECTED_INLINE_CLASSIC_SCRIPTS = 1
+
 const hotelDir = join(out, 'hotel')
 
 type OutputStats = { bytes: number; files: number; hotelHtml: number; hotelBytes: number; html: number }
@@ -245,17 +269,47 @@ if (sampleJsBytes > DETAIL_JS_BUDGET_BYTES) {
  */
 const aboutHtml = readFileSync(join(out, 'about', 'index.html'), 'utf-8')
 const aboutJsAssets = listExternalJsAssets(aboutHtml)
-const aboutInlineScripts = countInlineModuleScripts(aboutHtml)
+const aboutInlineModuleScripts = countInlineModuleScripts(aboutHtml)
 
-if (aboutJsAssets.length > 0 || aboutInlineScripts > 0) {
+if (aboutJsAssets.length > 0 || aboutInlineModuleScripts > 0) {
   console.error(
-    `/about 引用了 ${aboutJsAssets.length} 個外部 chunk 與 ${aboutInlineScripts} 個內嵌 script。` +
-      `這一頁沒有互動，應該是零 JS。島嶼可能被掛進了 BaseLayout。`,
+    `/about 引用了 ${aboutJsAssets.length} 個外部 chunk 與 ${aboutInlineModuleScripts} 個內嵌 module script。` +
+      `這一頁沒有互動，不該有島嶼。島嶼可能被掛進了 BaseLayout。`,
   )
   process.exit(1)
 }
 
-console.log('/about 的 JS：0 個')
+console.log('/about 的島嶼 JS：0 個（主題那段 inline script 不算島嶼）')
+
+/**
+ * 每個抽樣頁面都應該剛好有一段不帶 type 的內嵌 script，也就是主題那段。
+ * 這條把 countInlineModuleScripts 的盲點轉成防線。
+ */
+const INLINE_SAMPLES: ReadonlyArray<[string, string]> = [
+  ['首頁', join(out, 'index.html')],
+  ['/about', join(out, 'about', 'index.html')],
+  ['/subsidy', join(out, 'subsidy', 'index.html')],
+  [`樣本旅宿頁（${sampleHotelDir}）`, join(hotelDir, sampleHotelDir, 'index.html')],
+]
+
+for (const [label, path] of INLINE_SAMPLES) {
+  const count = countInlineClassicScripts(readFileSync(path, 'utf-8'))
+
+  if (count !== EXPECTED_INLINE_CLASSIC_SCRIPTS) {
+    console.error(
+      `${label} 有 ${count} 段不帶 type 的內嵌 script，預期剛好 ` +
+        `${EXPECTED_INLINE_CLASSIC_SCRIPTS} 段（BaseLayout 的深色模式那段）。` +
+        `多了代表有人又塞了 inline script 進 BaseLayout，成本要乘以 4,314 頁；` +
+        `少了代表防閃屏的 script 不見了，深色模式會閃一下錯的顏色。`,
+    )
+    process.exit(1)
+  }
+}
+
+console.log(
+  `不帶 type 的內嵌 script：${INLINE_SAMPLES.length} 個抽樣頁面各 ` +
+    `${EXPECTED_INLINE_CLASSIC_SCRIPTS} 段（深色模式）`,
+)
 
 /**
  * 首頁與縣市頁的 JS 預算。這兩類頁面合理地載入地圖島嶼，所以不能用詳細頁

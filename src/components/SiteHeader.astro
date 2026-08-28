@@ -1,0 +1,50 @@
+---
+/**
+ * 頂部導航列。
+ *
+ * 深色模式的切換行為刻意不寫在這個檔案的 <script> 裡，而是併進
+ * BaseLayout.astro 的 is:inline script。理由是量測腳本斷言旅宿詳細頁
+ * 剛好 1 個 JS chunk、只允許 SubsidyCalculator 前綴，且 /about 零 chunk。
+ * 這個元件出現在全部 4,314 頁，開一個會被打包的模組會同時打破三條斷言，
+ * 而那兩條守著 4,288 頁的斷言價值遠高於把 15 行搬出檔案的整潔。
+ *
+ * currentPath 用來標示目前所在頁面。Astro.url.pathname 在 static build
+ * 下就是該頁的路徑，不需要瀏覽器端判斷。
+ */
+const currentPath = Astro.url.pathname
+
+/** 結尾斜線在 build.format 為 directory 時一定存在，比對時統一去掉。 */
+function isCurrent(href: string): boolean {
+  const normalise = (path: string): string => (path === '/' ? '/' : path.replace(/\/$/u, ''))
+
+  return normalise(currentPath) === normalise(href)
+}
+
+const LINKS: ReadonlyArray<{ href: string; label: string }> = [
+  { href: '/', label: '找旅宿' },
+  { href: '/subsidy', label: '補助試算' },
+  { href: '/about', label: '關於' },
+]
+---
+
+<header class="page-header">
+  <div class="page-header-inner">
+    <a href="/" class="nav-link-active" style="text-decoration: none; font-weight: 700;">
+      平日住宿補助旅宿地圖
+    </a>
+
+    <nav style="margin-left: auto; display: flex; align-items: center; gap: 1rem;">
+      {
+        LINKS.map((link) => (
+          <a href={link.href} class:list={['nav-link', { 'nav-link-active': isCurrent(link.href) }]}>
+            {link.label}
+          </a>
+        ))
+      }
+
+      <button type="button" class="btn btn-ghost" data-theme-toggle aria-label="切換到深色模式">
+        <span data-theme-icon aria-hidden="true">🌙</span>
+      </button>
+    </nav>
+  </div>
+</header>
