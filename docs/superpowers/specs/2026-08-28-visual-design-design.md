@@ -203,6 +203,35 @@ CSS 的寫法必須讓三種狀態都正確：
 - 圖示變化（月亮 / 太陽）
 - 寫入 `localStorage` 也要包 `try/catch`，理由同 §5.2
 
+### 5.4 裁決：切換按鈕的程式碼併入同一段 inline script
+
+**切換按鈕的行為寫在 §5.2 那段 `is:inline` script 裡，不另外開一個會被打包成 chunk 的模組。**
+
+原本 §6.1 規劃了 `src/components/theme/toggle.ts`，本節推翻它。理由是量測腳本的三條既有防線會被打破：
+
+| 位置 | 既有斷言 | 若切換按鈕變成外部 chunk |
+|---|---|---|
+| `measure-build-output.ts:204` | 詳細頁 JS chunk 數**剛好 1 個** | 變 2 個，4,288 頁全部失敗 |
+| `measure-build-output.ts:212` | 詳細頁只允許 `SubsidyCalculator.astro` 前綴 | 多一個別的前綴，失敗 |
+| `measure-build-output.ts:250` | `/about` 外部 chunk **0 個** | 變 1 個，失敗 |
+
+第 204 與 212 條那兩道防線守的是 4,288 個詳細頁不要載入不該載入的東西，是整個檔案裡最有價值的檢查。為了一個約 15 行的 DOM 事件處理器而放寬它們，不划算。併入 inline script 之後這三條完全不必改動。
+
+代價與取捨：
+
+- inline 的程式碼會複製到每一頁。估計整段（防閃屏 + 切換）約 600 bytes，乘以 4,314 頁約 2.6 MB 原始大小，佔目前 dist/ 18.5 MB 的約 14%。低於 `ESCALATION_BYTES`（500 MB）非常多，可接受。實際數字需在實作時量測，本文件不對它下承諾。
+- `is:inline` 的內容 Astro 完全不處理，所以必須是純 JavaScript 寫在 `.astro` 檔案裡，不能是 TypeScript 模組，也無法寫單元測試。這由 §10 的 e2e 測試覆蓋。
+
+### 5.5 量測腳本的既有盲點
+
+`countInlineModuleScripts()` 只算帶 `type="module"` 的內嵌 script。`is:inline` 產出的是不帶 `type` 的純 `<script>`，**現行檢查完全看不到它**。
+
+若不處理，`/about` 明明有 600 bytes 的 inline JS，量測報告仍會印出「`/about` 的 JS：0 個」。那是一句謊話，會讓之後有人誤以為那一頁真的沒有 JS。
+
+因此量測腳本必須新增一條檢查：算出不帶 `type="module"` 的內嵌 script 數量，並斷言每個抽樣頁面**剛好是 1 個**（就是主題那段）。這把盲點轉成防線：多了代表有人又塞了 inline script 進 BaseLayout，少了代表防閃屏的 script 不見了、深色模式會閃屏。
+
+`/about` 的報告文字也要一併修正，不能再宣稱零 JS。
+
 ## 6. 檔案結構
 
 ### 6.1 新增
@@ -211,9 +240,15 @@ CSS 的寫法必須讓三種狀態都正確：
 |---|---|
 | `src/styles/tokens.css` | 只有 CSS 自訂屬性：淺色基底 + 兩組深色覆寫 |
 | `src/styles/components.css` | 語意化樣式：`.card`、`.btn`、`.badge`、`.field`、`.sidebar` 等 |
-| `src/components/SiteHeader.astro` | 頂部導航列，含深色模式切換按鈕 |
-| `src/components/theme/toggle.ts` | 切換按鈕的行為（島嶼腳本） |
+| `src/components/SiteHeader.astro` | 頂部導航列，含深色模式切換按鈕的標記 |
 | `tests/visual/contrast.test.ts` | §4.3 那份對比度驗算，做成可重跑的測試 |
+| `tests/visual/parse-tokens.ts` | 從 `tokens.css` 解析出實際色值，供上面那個測試使用 |
+
+原本規劃的 `src/components/theme/toggle.ts` **已由 §5.4 裁決取消**，切換行為併入 `BaseLayout.astro` 的 inline script。
+
+`parse-tokens.ts` 是必要的，不是多餘的一層。對比度測試若把色值抄一份寫在測試檔裡，那是在測「測試檔裡的副本」，不是在測 `tokens.css`。有人改了 `tokens.css` 卻沒改測試檔，測試照樣通過，§4.3 承諾的「之後改色時自動守住」就是空的。
+
+`parse-tokens.ts` 需要讀 `src/styles/tokens.css`，用正規表示式抓出 `--變數名: oklch(L% C H)` 的三個數字，回傳變數名到色值的對照。解析不到預期的變數時必須 throw，不能靜默回傳空值讓測試假通過。
 
 `tokens.css` 與 `components.css` 分開，因為責任不同：前者是值，後者是樣式規則。`global.css` 依序 import 兩者，順序不可顛倒（樣式規則要用到變數）。
 
@@ -227,7 +262,13 @@ CSS 的寫法必須讓三種狀態都正確：
 
 **JS 建 DOM 的檔案（3 個）**：在 TS 裡設 `el.className`。
 
-`src/components/list/render-list.ts`、`src/components/filters/render-filters.ts`、`src/components/map/leaflet-map.ts`（pin 顏色改讀 token）。
+`src/components/list/render-list.ts`、`src/components/filters/render-filters.ts`、`src/components/map/leaflet-map.ts`。
+
+`leaflet-map.ts` 的 pin 顏色目前是寫死的 `#1d4ed8` 與 `#3b82f6`（`PIN_STYLE`，`leaflet-map.ts:33`），那是藍色，跟本次定案的藍綠色主色不搭，必須改。
+
+但 Leaflet 的 `CircleMarkerOptions` 收的是字串色值，不是 CSS 變數，所以 pin 顏色**無法直接吃 `var(--token)`**。解法是在 `tile-config.ts` 或 `leaflet-map.ts` 定義兩組常數（淺色一組、深色一組），並在主題切換時重畫 pin 樣式。實作計畫需明確處理「切換主題後既有的 pin 要跟著換色」這件事，不能只設定初始顏色。
+
+`HotelSummary.astro` 與 `render-list.ts` 的 class 必須在**同一個任務**內完成。`card-view.ts` 這個模組存在的唯一理由就是這兩者渲染同一種卡片，把 class 工作拆到兩個任務會在 class 這一層重新引入它當初要消除的分歧。兩邊的 class 名稱要逐字相同。
 
 **`src/components/explore/ExploreApp.astro`**：把兩條 scoped 樣式搬到 `components.css`，順便修 §11 的缺陷。
 
@@ -276,6 +317,14 @@ CSS 的寫法必須讓三種狀態都正確：
 
 **地圖用 `position: sticky` 黏在內容區上方。** 這是本站自己的排法，理由：本站的核心行為是「地圖範圍變動則清單跟著變」，地圖滑走的話那個連動就感覺不到了。黏住剛好解決這件事，又不需要引入模式切換的複雜度。
 
+`sticky` 有一個會靜默失效的條件必須當成硬約束寫進實作：**只要任何一個祖先元素有 `overflow: hidden`、`auto` 或 `scroll`，`sticky` 就完全不生效，而且沒有任何錯誤訊息。** 做「固定側欄 + 可滑動內容」的版面時很容易順手加上 `overflow`，那正是會踩到的地方。
+
+因此：
+
+- 從 `<body>` 到地圖容器的整條祖先鏈上，不得出現 `overflow: hidden|auto|scroll`
+- 必須明確指定 `top` 值（黏在頂部列下方，所以 `top` 等於頂部列高度），沒有 `top` 的 `sticky` 不會黏
+- 實作時要在真實瀏覽器捲動驗證，不能只看 CSS 是否寫對
+
 ### 7.2 手機與平板（未滿 1024px）
 
 桌機的黏住地圖在手機不可行：手機視窗高約 667px，地圖黏住吃掉 40% 之後剩不到內容。所以改成：
@@ -285,6 +334,20 @@ CSS 的寫法必須讓三種狀態都正確：
 - 篩選同樣改成按鈕開啟的全螢幕面板
 
 斷點取 1024px：744px 再分掉 280px 側欄，地圖只剩 464px，太窄。
+
+### 7.2.1 全螢幕地圖覆蓋層必須呼叫 invalidateSize
+
+Leaflet 會快取容器尺寸。容器從隱藏變成顯示、或尺寸改變之後，若不通知 Leaflet，會渲染出 0 高度或磁磚錯位的地圖。手機版的地圖是藏起來再蓋上全螢幕，正好踩在這個情況上。
+
+實際查證：`MapHandle`（`src/components/map/leaflet-map.ts:17`）目前有 7 個方法，**沒有 `invalidateSize`**，`invalidateSize` 這個字在整個 `src/` 與 `lib/` 出現 0 次。
+
+所以手機版覆蓋層的實作必須：
+
+1. 在 `MapHandle` 加一個方法（例如 `refreshSize()`），內部呼叫 Leaflet 的 `map.invalidateSize()`
+2. 覆蓋層開啟、容器已經有實際尺寸之後才呼叫它
+3. 在真實手機尺寸的瀏覽器驗證磁磚沒有錯位，不能只看程式碼
+
+這是本次唯一新增的互動行為，不只是套樣式，需要獨立任務。
 
 ### 7.3 設施篩選的漸進顯示
 
@@ -325,6 +388,34 @@ CSS 的寫法必須讓三種狀態都正確：
 順序理由：`system-ui` 先行，讓各平台自己挑最適合的系統字，這通常就是該平台的繁中字體，也會跟著使用者的系統設定。後面幾個是具名退路，涵蓋 `system-ui` 解析不理想的舊瀏覽器。最後的 `sans-serif` 是最終保險。
 
 數字與價格另外需要 `font-variant-numeric: tabular-nums`，讓卡片右側的房價數字對齊，不會因為數字寬度不同而參差。
+
+### 8.1 目前的狀態不是「瀏覽器預設」，是「已被清空」
+
+這點必須寫清楚，否則實作者會誤判工作量。
+
+`global.css` 已經 `@import 'tailwindcss'`，而 Tailwind 的 preflight 已經生效。實際查證 `node_modules/tailwindcss/preflight.css`：
+
+- 標題被設為 `font-size: inherit; font-weight: inherit`，所以 `<h1>` 到 `<h6>` 現在**全都跟內文一樣大、一樣粗**，完全沒有層級
+- 清單被設為 `list-style: none`，所以 `<ul>` / `<ol>` 現在**沒有項目符號**
+
+也就是說本站現在不是「瀏覽器預設樣式的 HTML」，而是「被重置過、比預設更貧乏」的 HTML。字級層級與清單符號都必須自己補回來，不是可選的美化。
+
+### 8.2 字級與行高
+
+必須在 `components.css` 定義一次，讓 18 個 `.astro` 檔案共用，不能各自發明。
+
+| 用途 | 字級 | 行高 | 字重 |
+|---|---|---|---|
+| `h1`（頁面主標題） | 1.75rem（28px） | 1.3 | 700 |
+| `h2`（區塊標題） | 1.25rem（20px） | 1.4 | 700 |
+| `h3`（子標題、卡片名稱） | 1.0625rem（17px） | 1.5 | 600 |
+| 內文 | 1rem（16px） | 1.7 | 400 |
+| 次要文字（地址、說明） | 0.875rem（14px） | 1.6 | 400 |
+| 小字（標籤、註記） | 0.75rem（12px） | 1.5 | 500 |
+
+內文行高取 1.7 而非常見的 1.5：繁體中文字的字面比拉丁字母飽滿，行距太窄會讓整段看起來糊成一片。
+
+另外需要一個 `.prose` 類別，只用在 `/about`、`/subsidy` 這類長文頁面，把 preflight 清掉的清單符號補回來（`list-style: disc` 與適當的左內距），並給段落之間垂直間距。不要在全域把 `<ul>` 的符號補回來，因為篩選側欄與導航列也用 `<ul>`，那些不該有符號。
 
 ## 9. 錯誤處理與退化
 
@@ -385,7 +476,9 @@ CSS 的寫法必須讓三種狀態都正確：
 
 | 風險 | 說明 |
 |---|---|
-| 22 個檔案的機械式改動範圍大 | 多數是加 class，但每個檔案都要人看過。實作計畫需切成可獨立審查的任務 |
-| `position: sticky` 與 Leaflet 的互動未實測 | 地圖在 sticky 容器裡是否正常渲染與接收事件，需要實作時在真實瀏覽器驗證，不能只看程式碼 |
-| 手機版全螢幕地圖覆蓋層是新增行為 | 這是本次唯一新增的互動，不只是套樣式。需要獨立任務與獨立驗證 |
+| 23 個檔案的機械式改動範圍大 | 多數是加 class。實作計畫應把同形狀的機械編輯**批次成一個任務**（依頁面族群分 2 到 3 批），不要一個檔案一個任務。真正有風險的工作（基礎層與對比度測試、頂部列與量測腳本、outline 修正、sticky 版面、手機覆蓋層）才各自獨立成任務 |
+| `position: sticky` 與 Leaflet 的互動未實測 | 見 §7.1 的硬約束。祖先鏈上任何 `overflow` 都會讓 sticky 靜默失效，需在真實瀏覽器捲動驗證 |
+| 手機版全螢幕地圖覆蓋層是新增行為 | 見 §7.2.1。需要在 `MapHandle` 加 `invalidateSize` 的封裝，是本次唯一的介面變更 |
+| 頂部列進 BaseLayout 會動到 4,288 頁的量測防線 | 見 §5.4 與 §5.5。量測腳本的修改**必須與頂部列在同一個任務同一個 commit 落地**，否則之後每個任務跑 `bun run measure:build` 都會失敗，實作者會去追錯的問題 |
 | CSS 大小未知 | 見 §3.1，需納入量測腳本預算 |
+| 主題切換後 pin 顏色要跟著換 | 見 §6.2。Leaflet 收字串色值不吃 CSS 變數，切換主題時必須主動重畫 pin 樣式 |
