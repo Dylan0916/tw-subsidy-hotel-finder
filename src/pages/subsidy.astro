@@ -40,24 +40,23 @@ const now = new Date()
   title="補助規則與試算 | 平日住宿補助旅宿地圖"
   description="2026 年平日住宿及生日券獎助活動的規則、核定訂房平台，以及折抵試算。"
 >
-  <main>
-    <h1>補助規則</h1>
-    <p>
-      平日住宿獎助：{phaseLabel(weekdayPhase(now))}　生日券獎助：{phaseLabel(birthdayPhase(now))}
-    </p>
-    <p>
-      本站不對任何一家旅宿的補助資格做保證。是否參與活動、實際能不能折抵，
-      請以交通部觀光署官網公告為準。
-    </p>
-    <OfficialAnnouncementLink />
+  <main class="page-main">
+    <div class="container-form prose">
+      <h1>補助規則</h1>
+      <p class="card-meta">
+        平日住宿獎助：{phaseLabel(weekdayPhase(now))}　生日券獎助：{phaseLabel(birthdayPhase(now))}
+      </p>
+      <p>
+        本站不對任何一家旅宿的補助資格做保證。是否參與活動、實際能不能折抵，
+        請以交通部觀光署官網公告為準。
+      </p>
+      <OfficialAnnouncementLink />
 
-    <ProgrammeRules />
-    <SubsidyCalculator />
-    <ApprovedPlatforms />
+      <ProgrammeRules />
+      <SubsidyCalculator />
+      <ApprovedPlatforms />
 
-    <p>
-      目前收錄 {meta.totalHotels.toLocaleString('zh-TW')} 家參與旅宿。
-      <a href="/">到地圖上找旅宿</a>
-    </p>
+      <p class="card-meta">目前收錄 {meta.totalHotels.toLocaleString('zh-TW')} 家參與旅宿。</p>
+    </div>
   </main>
 </BaseLayout>

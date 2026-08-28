@@ -3,9 +3,11 @@ import BaseLayout from '@/src/layouts/BaseLayout.astro'
 ---
 
 <BaseLayout title="找不到頁面 | 平日住宿補助旅宿地圖" description="找不到這個頁面。">
-  <main>
-    <h1>找不到這個頁面</h1>
-    <p>網址可能有誤，或這家旅宿已經不在活動名單裡。</p>
-    <p><a href="/">回到全台地圖</a></p>
+  <main class="page-main">
+    <div class="container-prose prose" style="text-align: center; padding-top: 3rem;">
+      <h1>找不到這個頁面</h1>
+      <p>網址可能有誤，或這家旅宿已經不在活動名單裡。</p>
+      <a href="/" class="btn btn-primary">回到全台地圖</a>
+    </div>
   </main>
 </BaseLayout>
