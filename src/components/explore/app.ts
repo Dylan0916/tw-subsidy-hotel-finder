@@ -2,6 +2,7 @@ import { fetchIndex } from '@/lib/data/client'
 import { EMPTY_FILTERS, type FilterState } from '@/lib/filters/predicates'
 import type { IndexEntry } from '@/lib/types'
 import { deriveExploreView } from '@/src/components/explore/view-model'
+import { focusCard, renderList } from '@/src/components/list/render-list'
 import { createMap, type MapHandle } from '@/src/components/map/leaflet-map'
 import { DEFAULT_VIEW } from '@/src/components/map/tile-config'
 
@@ -9,7 +10,8 @@ import { DEFAULT_VIEW } from '@/src/components/map/tile-config'
  * 互動主介面的 orchestration。
  *
  * 這裡拿著可變狀態、做 boot、綁事件、呼叫 render。所有可測的推導邏輯都在
- * view-model.ts，所有 Leaflet 細節都在 leaflet-map.ts。
+ * view-model.ts，所有 Leaflet 細節都在 leaflet-map.ts，所有卡片 DOM 都在
+ * render-list.ts。
  *
  * 沒有前端框架，所以沒有自動重新渲染：改完狀態就直接呼叫 render()。
  */
@@ -46,18 +48,30 @@ export function start(root: HTMLElement): void {
   const state: State = { entries: [], filters: EMPTY_FILTERS, map: null }
 
   function render(): void {
-    if (state.map === null) {
+    const map = state.map
+    const listContainer = findElement(root, '[data-explore-list]')
+
+    if (map === null || listContainer === null) {
       return
     }
 
-    const view = deriveExploreView(state.entries, state.filters, state.map.getBounds())
+    const view = deriveExploreView(state.entries, state.filters, map.getBounds())
 
-    state.map.setPins(view.matched)
+    map.setPins(view.matched)
+
+    renderList(listContainer, view, {
+      onCardHover(id: string | null): void {
+        map.setHighlighted(id)
+      },
+      onCardLeave(): void {
+        map.setHighlighted(null)
+      },
+    })
 
     const status = findElement(root, '[data-explore-status]')
 
     if (status !== null) {
-      status.textContent = `共 ${view.matched.length.toLocaleString('zh-TW')} 家符合條件`
+      status.textContent = ''
     }
   }
 
@@ -69,8 +83,19 @@ export function start(root: HTMLElement): void {
     }
 
     if (state.map === null) {
-      state.map = createMap(mapContainer, DEFAULT_VIEW)
-      state.map.onViewSettled(render)
+      const map = createMap(mapContainer, DEFAULT_VIEW)
+
+      map.onViewSettled(render)
+
+      map.onPinClick((id: string) => {
+        const listContainer = findElement(root, '[data-explore-list]')
+
+        if (listContainer !== null) {
+          focusCard(listContainer, id)
+        }
+      })
+
+      state.map = map
     }
 
     try {

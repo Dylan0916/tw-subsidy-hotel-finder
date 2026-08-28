@@ -33,6 +33,13 @@ const { city } = Astro.props
     height: 60vh;
     min-height: 320px;
   }
+
+  /* 點 pin 時被捲到的卡片要看得出來是哪一張，否則使用者不知道畫面捲去哪了。
+     用 outline 而不是 border，因為 outline 不佔版面空間，不會讓卡片跳動。 */
+  [data-explore-list] [data-focused='true'] {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 </style>
 
 <script>
