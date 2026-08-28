@@ -42,6 +42,8 @@ export function toIndexEntry(hotel: HotelDetail): IndexEntry {
     fac: FILTERABLE_FACILITIES.filter((facility) => hotel.facilities.includes(facility)),
     promoTags: [...hotel.promoTags],
     hasImage: hotel.images.length > 0,
+    totalRooms: hotel.totalRooms,
+    thumbnail: hotel.images[0] ?? null,
   }
 }
 

@@ -53,6 +53,8 @@ describe('toIndexEntry', () => {
         'priceLow',
         'promoTags',
         'stars',
+        'thumbnail',
+        'totalRooms',
         'town',
       ].sort(),
     )
@@ -94,6 +96,32 @@ describe('toIndexEntry', () => {
     const result = toIndexEntry(buildHotel({ parkingSpaces: 0, facilities: ['無線網路'] }))
 
     expect(result.hasParking).toBe(false)
+  })
+
+  it('should take the first image as the thumbnail', () => {
+    const result = toIndexEntry(
+      buildHotel({ images: ['https://example.invalid/first.jpg', 'https://example.invalid/second.jpg'] }),
+    )
+
+    expect(result.thumbnail).toBe('https://example.invalid/first.jpg')
+  })
+
+  it('should set the thumbnail to null when there are no images', () => {
+    const result = toIndexEntry(buildHotel({ images: [] }))
+
+    expect(result.thumbnail).toBeNull()
+  })
+
+  it('should carry the room count into the index', () => {
+    const result = toIndexEntry(buildHotel({ totalRooms: 229 }))
+
+    expect(result.totalRooms).toBe(229)
+  })
+
+  it('should keep a null room count as null', () => {
+    const result = toIndexEntry(buildHotel({ totalRooms: null }))
+
+    expect(result.totalRooms).toBeNull()
   })
 })
 

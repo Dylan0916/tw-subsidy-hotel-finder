@@ -20,6 +20,8 @@ function entry(overrides: Partial<IndexEntry> = {}): IndexEntry {
     fac: [],
     promoTags: [],
     hasImage: false,
+    totalRooms: null,
+    thumbnail: null,
     ...overrides,
   }
 }

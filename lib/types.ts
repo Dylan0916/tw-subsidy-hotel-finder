@@ -115,6 +115,21 @@ export type IndexEntry = {
   promoTags: PromoTag[]
   /** 是否有照片。實測（2026-08-22）1,274 家（29.7%）有，供「只看有照片」篩選。 */
   hasImage: boolean
+  /**
+   * 房間數。open data 的 TotalRooms，卡片顯示用。
+   *
+   * 與 hasImage 一樣是顯示用而非篩選用的欄位，但放在索引裡是必要的：
+   * 首頁與地圖的卡片來源只有這份索引，不會載入縣市詳細檔。
+   */
+  totalRooms: number | null
+  /**
+   * 第一張照片的網址，沒有照片時為 null。卡片縮圖用。
+   *
+   * hasImage 刻意保留不刪。「只看有照片」的篩選讀 hasImage，那是一個布林
+   * 運算；改讀 thumbnail !== null 雖然等價，但會讓篩選邏輯依賴一個顯示用
+   * 欄位，兩者的責任會糊在一起。
+   */
+  thumbnail: string | null
 }
 
 /**
