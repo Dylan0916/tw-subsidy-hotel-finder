@@ -13,6 +13,9 @@ test('篩選條件能透過網址分享並還原', async ({ page }) => {
 
   // 溫泉設施是刻意挑的：open data 的原始字串是「溫泉設施」而不是「溫泉」，
   // 寫錯會篩到 0 家，所以這條測試同時守著那個字串。
+  // 它排在 FILTERABLE_FACILITIES 的第 9 項，超過預設顯示的前 5 項，
+  // 收在 <details> 裡，要先展開才點得到。
+  await page.getByText(/顯示其他 \d+ 項/u).click()
   await page.getByLabel('溫泉設施').check()
   await expect(page.locator(COUNT_LINE)).not.toHaveText('')
 
@@ -24,6 +27,10 @@ test('篩選條件能透過網址分享並還原', async ({ page }) => {
   await page.goto(sharedUrl)
   await waitForIsland(page)
 
+  // 還原網址時已勾的設施在收合區裡，<details> 要自動展開，
+  // 不然使用者看不到自己勾了什麼。toBeChecked() 本身不檢查可見性，
+  // 所以額外斷言 toBeVisible() 才真的測到自動展開這件事。
+  await expect(page.getByLabel('溫泉設施')).toBeVisible()
   await expect(page.getByLabel('溫泉設施')).toBeChecked()
   await expect(page.locator(COUNT_LINE)).toHaveText(countBeforeReload ?? '')
 })
@@ -70,6 +77,8 @@ test('連續勾選兩個不相關的篩選條件都會生效', async ({ page }) 
   // onChange handler 必須讀到「勾完設施之後」的最新篩選狀態，不能讀到面板
   // 建立當下的舊快照，否則後面這個動作會把前面設施的改動蓋掉（見
   // render-filters.ts 用 getFilters() 讀即時狀態、不是收 filters 快照）。
+  // 溫泉設施排在前 5 項之外，收在 <details> 裡，要先展開才點得到。
+  await page.getByText(/顯示其他 \d+ 項/u).click()
   await page.getByLabel('溫泉設施').check()
   await expect(page.locator(COUNT_LINE)).not.toHaveText('')
 

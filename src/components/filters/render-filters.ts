@@ -36,21 +36,43 @@ const FLAG_LABELS: ReadonlyArray<{ key: FlagKey; label: string }> = [
   { key: 'withImageOnly', label: '只看有照片' },
 ]
 
+/**
+ * 設施篩選預設顯示幾項。9 項全部攤開會讓 280px 寬的側欄過長，
+ * 其餘收在 <details> 裡。這是只針對設施的處理，不是把 17 項篩選全收起來。
+ */
+const VISIBLE_FACILITY_COUNT = 5
+
 function buildFieldset(legend: string): HTMLFieldSetElement {
   const fieldset = document.createElement('fieldset')
+  fieldset.className = 'filter-group'
+
   const caption = document.createElement('legend')
+  caption.className = 'filter-legend'
   caption.textContent = legend
   fieldset.append(caption)
 
   return fieldset
 }
 
+/**
+ * 一個打勾框。
+ *
+ * count 給了就在右側靠右顯示家數，沒給就只有標籤。家數原本是串進 label
+ * 文字裡（例如「臺北市（1,234 家）」），拆成獨立元素才能靠右對齊，側欄
+ * 才掃得快。無障礙名稱仍然包含家數，因為 <label> 的可及名稱是它所有
+ * 後代文字的串接。
+ *
+ * 呼叫點共 6 處，全部在本檔案內：縣市、鄉鎮市區、業別、設施、加碼優惠
+ * 標籤、常見條件。改簽章時必須逐一確認，不得遺漏。
+ */
 function buildCheckbox(
   label: string,
   checked: boolean,
   onToggle: (next: boolean) => void,
+  count?: number,
 ): HTMLElement {
   const wrapper = document.createElement('label')
+  wrapper.className = 'check'
 
   const input = document.createElement('input')
   input.type = 'checkbox'
@@ -59,7 +81,18 @@ function buildCheckbox(
     onToggle(input.checked)
   })
 
-  wrapper.append(input, document.createTextNode(` ${label}`))
+  const text = document.createElement('span')
+  text.className = 'check-label'
+  text.textContent = label
+
+  wrapper.append(input, text)
+
+  if (count !== undefined) {
+    const countText = document.createElement('span')
+    countText.className = 'check-count'
+    countText.textContent = count.toLocaleString('zh-TW')
+    wrapper.append(countText)
+  }
 
   return wrapper
 }
@@ -115,7 +148,7 @@ export function renderFilters(
     for (const [city, count] of Object.entries(options.cityCounts)) {
       cityFieldset.append(
         buildCheckbox(
-          `${city}（${count.toLocaleString('zh-TW')} 家）`,
+          city,
           filters.cities.includes(city),
           (next) => {
             const current = getFilters()
@@ -124,6 +157,7 @@ export function renderFilters(
             // 而使用者看不出原因。
             onChange({ ...current, cities, towns: [] })
           },
+          count,
         ),
       )
     }
@@ -131,10 +165,12 @@ export function renderFilters(
     nodes.push(cityFieldset)
   } else {
     const locked = document.createElement('p')
+    locked.className = 'card-meta'
     locked.textContent = `目前只看 ${options.lockedCity}。`
     nodes.push(locked)
 
     const allLink = document.createElement('a')
+    allLink.className = 'nav-link'
     allLink.href = '/'
     allLink.textContent = '看全台'
     nodes.push(allLink)
@@ -152,12 +188,13 @@ export function renderFilters(
 
       townFieldset.append(
         buildCheckbox(
-          `${town}（${count.toLocaleString('zh-TW')} 家）`,
+          town,
           filters.towns.includes(key),
           (next) => {
             const current = getFilters()
             onChange({ ...current, towns: toggleInList(current.towns, key, next) })
           },
+          count,
         ),
       )
     }
@@ -183,6 +220,7 @@ export function renderFilters(
   const priceFieldset = buildFieldset('每晚房價（元）')
 
   const priceMin = document.createElement('input')
+  priceMin.className = 'field-input'
   priceMin.type = 'number'
   priceMin.min = '1'
   priceMin.step = '1'
@@ -198,6 +236,7 @@ export function renderFilters(
   })
 
   const priceMax = document.createElement('input')
+  priceMax.className = 'field-input'
   priceMax.type = 'number'
   priceMax.min = '1'
   priceMax.step = '1'
@@ -212,20 +251,47 @@ export function renderFilters(
     onChange({ ...getFilters(), priceMax: next })
   })
 
-  priceFieldset.append(priceMin, priceMax)
+  const priceRow = document.createElement('div')
+  priceRow.className = 'field-row'
+  priceRow.append(priceMin, priceMax)
+  priceFieldset.append(priceRow)
   nodes.push(priceFieldset)
 
   // 設施。名稱一律來自常數，不手寫字串。
   const facilityFieldset = buildFieldset('設施（全部具備）')
 
-  for (const facility of FILTERABLE_FACILITIES) {
-    facilityFieldset.append(
-      buildCheckbox(facility, filters.facilities.includes(facility), (next) => {
-        const current = getFilters()
-        const facilities = toggleInList<FilterableFacility>(current.facilities, facility, next)
-        onChange({ ...current, facilities })
-      }),
-    )
+  function buildFacilityCheckbox(facility: FilterableFacility): HTMLElement {
+    return buildCheckbox(facility, filters.facilities.includes(facility), (next) => {
+      const current = getFilters()
+      const facilities = toggleInList<FilterableFacility>(current.facilities, facility, next)
+      onChange({ ...current, facilities })
+    })
+  }
+
+  for (const facility of FILTERABLE_FACILITIES.slice(0, VISIBLE_FACILITY_COUNT)) {
+    facilityFieldset.append(buildFacilityCheckbox(facility))
+  }
+
+  const hiddenFacilities = FILTERABLE_FACILITIES.slice(VISIBLE_FACILITY_COUNT)
+
+  if (hiddenFacilities.length > 0) {
+    // 用原生 <details> 而不是自己寫 JS 開合：原生元素本來就有鍵盤操作與
+    // 無障礙語意，自己寫要補一堆東西才等價。
+    const more = document.createElement('details')
+
+    // 已經勾了藏起來的設施時預設展開，否則使用者看不到自己勾了什麼。
+    more.open = hiddenFacilities.some((facility) => filters.facilities.includes(facility))
+
+    const summary = document.createElement('summary')
+    summary.className = 'nav-link'
+    summary.textContent = `顯示其他 ${hiddenFacilities.length.toLocaleString('zh-TW')} 項`
+    more.append(summary)
+
+    for (const facility of hiddenFacilities) {
+      more.append(buildFacilityCheckbox(facility))
+    }
+
+    facilityFieldset.append(more)
   }
 
   nodes.push(facilityFieldset)
@@ -244,6 +310,7 @@ export function renderFilters(
   }
 
   const promoNote = document.createElement('p')
+  promoNote.className = 'card-meta'
   promoNote.textContent = '標籤是自動整理的，僅供參考。完整優惠原文在旅宿詳細頁。'
   promoFieldset.append(promoNote)
 
@@ -264,9 +331,14 @@ export function renderFilters(
 
   // 名稱搜尋
   const nameLabel = document.createElement('label')
-  nameLabel.append(document.createTextNode('旅宿名稱 '))
+  nameLabel.className = 'field'
+
+  const nameLabelText = document.createElement('span')
+  nameLabelText.textContent = '旅宿名稱'
+  nameLabel.append(nameLabelText)
 
   const nameInput = document.createElement('input')
+  nameInput.className = 'field-input'
   nameInput.type = 'search'
   nameInput.value = filters.nameQuery
   nameInput.placeholder = '輸入名稱的一部分'
@@ -279,6 +351,7 @@ export function renderFilters(
 
   // 清除全部
   const reset = document.createElement('button')
+  reset.className = 'btn btn-ghost'
   reset.type = 'button'
   reset.textContent = '清除全部條件'
   reset.addEventListener('click', () => {
