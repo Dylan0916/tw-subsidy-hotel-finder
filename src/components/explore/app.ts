@@ -1,11 +1,13 @@
 import { fetchIndex, fetchMeta } from '@/lib/data/client'
-import { EMPTY_FILTERS, type FilterState } from '@/lib/filters/predicates'
+import type { FilterState } from '@/lib/filters/predicates'
 import type { IndexEntry, Meta } from '@/lib/types'
 import { deriveExploreView } from '@/src/components/explore/view-model'
 import { renderFilters } from '@/src/components/filters/render-filters'
 import { focusCard, renderList } from '@/src/components/list/render-list'
 import { createMap, type MapHandle } from '@/src/components/map/leaflet-map'
 import { DEFAULT_VIEW } from '@/src/components/map/tile-config'
+import { mapViewToSearchParams, searchParamsToMapView, type MapView } from '@/lib/filters/map-view'
+import { filtersToSearchParams, searchParamsToFilters } from '@/lib/filters/url'
 
 /**
  * 互動主介面的 orchestration。
@@ -46,8 +48,42 @@ function showError(root: HTMLElement, message: string, onRetry: () => void): voi
   target.replaceChildren(paragraph, retry)
 }
 
+/**
+ * 把篩選狀態與地圖視野合併寫回網址。
+ *
+ * 用 replaceState 不用 pushState：拖一次地圖會連發多次，pushState 會在瀏覽
+ * 紀錄塞幾百筆，使用者按上一頁會回不到來源頁面。
+ *
+ * 兩組參數名稱不衝突：篩選用 city/town/kind/pmin/pmax/fac/parking/promo/
+ * haspromo/offshore/photo/q，地圖視野用 lat/lng/z。
+ */
+function writeUrl(filters: FilterState, view: MapView): void {
+  const params = filtersToSearchParams(filters)
+
+  for (const [key, value] of mapViewToSearchParams(view)) {
+    params.set(key, value)
+  }
+
+  const query = params.toString()
+  const next = query === '' ? window.location.pathname : `${window.location.pathname}?${query}`
+
+  window.history.replaceState(null, '', next)
+}
+
+function readUrl(): { filters: FilterState; view: MapView | null } {
+  const params = new URLSearchParams(window.location.search)
+
+  return { filters: searchParamsToFilters(params), view: searchParamsToMapView(params) }
+}
+
 export function start(root: HTMLElement): void {
-  const state: State = { entries: [], meta: null, filters: EMPTY_FILTERS, map: null }
+  const fromUrl = readUrl()
+  const state: State = {
+    entries: [],
+    meta: null,
+    filters: fromUrl.filters,
+    map: null,
+  }
 
   function render(): void {
     const map = state.map
@@ -93,6 +129,8 @@ export function start(root: HTMLElement): void {
         },
       )
     }
+
+    writeUrl(state.filters, map.getView())
   }
 
   async function boot(): Promise<void> {
@@ -103,7 +141,7 @@ export function start(root: HTMLElement): void {
     }
 
     if (state.map === null) {
-      const map = createMap(mapContainer, DEFAULT_VIEW)
+      const map = createMap(mapContainer, fromUrl.view ?? DEFAULT_VIEW)
 
       map.onViewSettled(render)
 
