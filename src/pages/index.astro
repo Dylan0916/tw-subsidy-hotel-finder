@@ -14,26 +14,28 @@ const cities = Object.entries(meta.cityCounts)
 ---
 
 <BaseLayout>
-  <main>
-    <h1>平日住宿補助旅宿</h1>
-    <p>共 {meta.totalHotels.toLocaleString('zh-TW')} 家參與旅宿。</p>
+  <main class="page-main">
+    <div class="container-wide">
+      <h1>平日住宿補助旅宿</h1>
+      <p class="card-meta">共 {meta.totalHotels.toLocaleString('zh-TW')} 家參與旅宿。</p>
 
-    {
-      notStarted && (
-        <p>
-          {`活動尚未開始。平日住宿獎助 ${formatDate(WEEKDAY_WINDOW.start, false)} 開始，生日券獎助 ${formatDate(BIRTHDAY_WINDOW.start, false)} 開始。`}
-        </p>
-      )
-    }
-    {bothEnded && <p>活動已結束。</p>}
+      {
+        notStarted && (
+          <p class="card-promo">
+            {`活動尚未開始。平日住宿獎助 ${formatDate(WEEKDAY_WINDOW.start, false)} 開始，生日券獎助 ${formatDate(BIRTHDAY_WINDOW.start, false)} 開始。`}
+          </p>
+        )
+      }
+      {bothEnded && <p class="card-promo">活動已結束。</p>}
+    </div>
 
     <ExploreApp>
       <h2>依縣市瀏覽</h2>
-      <ul>
+      <ul style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.5rem; padding: 0; list-style: none;">
         {
           cities.map(([city, count]) => (
             <li>
-              <a href={`/city/${encodeURIComponent(city)}`}>
+              <a href={`/city/${encodeURIComponent(city)}`} class="badge" style="display: block; text-align: center; text-decoration: none;">
                 {city}（{count.toLocaleString('zh-TW')} 家）
               </a>
             </li>
@@ -41,9 +43,5 @@ const cities = Object.entries(meta.cityCounts)
         }
       </ul>
     </ExploreApp>
-
-    <p>
-      <a href="/subsidy">補助規則與試算</a> <a href="/about">資料來源與授權</a>
-    </p>
   </main>
 </BaseLayout>

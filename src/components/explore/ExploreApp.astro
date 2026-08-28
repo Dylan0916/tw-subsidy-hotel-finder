@@ -18,12 +18,23 @@ type Props = { city?: string }
 const { city } = Astro.props
 ---
 
-<div data-explore-root data-city={city}>
-  <div data-explore-filters></div>
-  <div data-explore-map></div>
-  <p data-explore-status>正在載入旅宿資料。</p>
-  <div data-explore-list>
-    <slot />
+<div data-explore-root data-city={city} class="explore-layout">
+  <aside class="explore-sidebar" aria-label="篩選條件">
+    <div data-explore-filters></div>
+  </aside>
+
+  <div class="explore-content">
+    <div class="explore-map-sticky">
+      <div data-explore-map></div>
+    </div>
+
+    <p data-explore-status class="card-meta" style="padding: 0.5rem 1rem;">
+      正在載入旅宿資料。
+    </p>
+
+    <div data-explore-list style="display: flex; flex-direction: column; gap: 0.5rem; padding: 0 1rem 1rem;">
+      <slot />
+    </div>
   </div>
 </div>
 

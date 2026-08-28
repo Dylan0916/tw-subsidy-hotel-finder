@@ -21,24 +21,28 @@ const isEmpty = hotels.length === 0
 
 {
   isEmpty ? (
-    <main>
-      <h1>{city}</h1>
-      <p>{city}目前沒有旅宿參與這次的平日住宿及生日券獎助活動。</p>
-      <p>
-        這不是查詢錯誤。本站每天重新抓取交通部觀光署公告的參與名單，
-        {city}在最近一次抓取時確實是 0 家。
-      </p>
-      <p>
-        <a href="/">回到全台地圖</a>
-      </p>
+    <main class="page-main">
+      <div class="container-prose prose">
+        <h1>{city}</h1>
+        <p>{city}目前沒有旅宿參與這次的平日住宿及生日券獎助活動。</p>
+        <p>
+          這不是查詢錯誤。本站每天重新抓取交通部觀光署公告的參與名單，
+          {city}在最近一次抓取時確實是 0 家。
+        </p>
+        <p>
+          <a href="/">回到全台地圖</a>
+        </p>
+      </div>
     </main>
   ) : (
-    <main>
-      <h1>
-        {city}（{hotels.length.toLocaleString('zh-TW')} 家）
-      </h1>
+    <main class="page-main">
+      <div class="container-wide">
+        <h1>
+          {city}（{hotels.length.toLocaleString('zh-TW')} 家）
+        </h1>
+      </div>
       <ExploreApp city={city}>
-        <ul>
+        <ul style="display: flex; flex-direction: column; gap: 0.5rem; padding: 0; list-style: none;">
           {hotels.map((hotel) => (
             <li>
               <HotelSummary hotel={hotel} />
@@ -46,9 +50,6 @@ const isEmpty = hotels.length === 0
           ))}
         </ul>
       </ExploreApp>
-      <p>
-        <a href="/">回到全台地圖</a>
-      </p>
     </main>
   )
 }
