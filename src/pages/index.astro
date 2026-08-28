@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '@/src/layouts/BaseLayout.astro'
+import ExploreApp from '@/src/components/explore/ExploreApp.astro'
 import { readMeta } from '@/lib/data/build-time'
 import { BIRTHDAY_WINDOW, WEEKDAY_WINDOW } from '@/lib/subsidy/eligible-nights'
 import { formatDate } from '@/lib/subsidy/format-window'
@@ -26,18 +27,20 @@ const cities = Object.entries(meta.cityCounts)
     }
     {bothEnded && <p>活動已結束。</p>}
 
-    <h2>依縣市瀏覽</h2>
-    <ul>
-      {
-        cities.map(([city, count]) => (
-          <li>
-            <a href={`/city/${encodeURIComponent(city)}`}>
-              {city}（{count.toLocaleString('zh-TW')} 家）
-            </a>
-          </li>
-        ))
-      }
-    </ul>
+    <ExploreApp>
+      <h2>依縣市瀏覽</h2>
+      <ul>
+        {
+          cities.map(([city, count]) => (
+            <li>
+              <a href={`/city/${encodeURIComponent(city)}`}>
+                {city}（{count.toLocaleString('zh-TW')} 家）
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </ExploreApp>
 
     <p>
       <a href="/subsidy">補助規則與試算</a> <a href="/about">資料來源與授權</a>
