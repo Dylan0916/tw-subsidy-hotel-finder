@@ -96,6 +96,13 @@ export function start(root: HTMLElement): void {
     map: null,
   }
 
+  // 純粹是渲染的記帳用途，不是應用狀態，所以不放進 State，而是放在
+  // start() 的 closure 裡。用 undefined 當 sentinel：真正的 cities/filters
+  // 一定是陣列或物件參照，永遠不會 === undefined，保證第一次 render() 一定
+  // 渲染面板、一定設定 pin。
+  let lastRenderedCities: readonly string[] | undefined = undefined
+  let lastPinsFilters: FilterState | undefined = undefined
+
   function render(): void {
     const map = state.map
     const listContainer = findElement(root, '[data-explore-list]')
@@ -106,7 +113,14 @@ export function start(root: HTMLElement): void {
 
     const view = deriveExploreView(state.entries, state.filters, map.getBounds())
 
-    map.setPins(view.matched)
+    // 只在 filters 物件參照真的換過才重畫 pin。純粹拖曳/縮放地圖觸發的
+    // render() 不會重新指派 state.filters，此時 matched 沒變，重建全部
+    // 4,284 個 pin 只是浪費，還會把使用者正在強調的 pin 清掉
+    // （setPins 內部會重設 highlightedId）。
+    if (state.filters !== lastPinsFilters) {
+      map.setPins(view.matched)
+      lastPinsFilters = state.filters
+    }
 
     renderList(listContainer, view, {
       onCardHover(id: string | null): void {
@@ -125,10 +139,21 @@ export function start(root: HTMLElement): void {
 
     const filtersContainer = findElement(root, '[data-explore-filters]')
 
-    if (filtersContainer !== null && state.meta !== null) {
+    // renderFilters 用 replaceChildren 整個重建面板 DOM，所以每次呼叫都會
+    // 把使用者正在輸入/正在勾選的控件砍掉重建，導致瀏覽器把焦點移到 body
+    // （名稱搜尋打第二個字就失焦，見上游 review）。只在 cities 這個陣列
+    // 參照真的換過（縣市 checkbox 或「清除全部條件」都會建新陣列）才重畫；
+    // 其他欄位變動時，控件自己的 onChange handler 是即時讀 state.filters
+    // （見 renderFilters 的 getFilters 參數），不需要重建面板狀態就已經
+    // 正確，此時也不該重建。
+    if (
+      filtersContainer !== null &&
+      state.meta !== null &&
+      state.filters.cities !== lastRenderedCities
+    ) {
       renderFilters(
         filtersContainer,
-        state.filters,
+        () => state.filters,
         {
           cityCounts: state.meta.cityCounts,
           townCounts: state.meta.townCounts,
@@ -139,6 +164,8 @@ export function start(root: HTMLElement): void {
           render()
         },
       )
+
+      lastRenderedCities = state.filters.cities
     }
 
     writeUrl(state.filters, map.getView())
@@ -171,6 +198,12 @@ export function start(root: HTMLElement): void {
       const [entries, meta] = await Promise.all([fetchIndex(), fetchMeta()])
       state.entries = entries
       state.meta = meta
+      // 資料抓取期間地圖是可以拖的，拖曳會呼叫 render()，那次 render() 會
+      // 把 lastPinsFilters 設成當時的 state.filters（entries 還是空的）。
+      // 資料回來後 state.filters 參照沒變，若不重設，下面這次 render() 的
+      // pin 參照比對會誤判成「沒變」而整個跳過 setPins，畫面永遠停在
+      // 抓取期間的空 pin 集合。
+      lastPinsFilters = undefined
     } catch {
       // 抓取失敗顯示錯誤與重試，不是空白畫面（上游 spec §11）。
       // index.json 與 meta.json 平行抓取，任一失敗走同一條路徑：缺 meta 時

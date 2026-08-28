@@ -92,10 +92,19 @@ function townsForCities(
 
 export function renderFilters(
   container: HTMLElement,
-  filters: FilterState,
+  getFilters: () => FilterState,
   options: FilterOptions,
   onChange: (next: FilterState) => void,
 ): void {
+  // 面板現在不是每次篩選改變都重建（呼叫端只在 cities 真的變動時才重建，
+  // 見 app.ts 的 render()），所以這裡不能只拿一次 filters 快照給所有
+  // onChange handler 閉包用：那樣每個 handler 抓到的都是「面板建立當下」
+  // 的舊快照，之後不會更新，會把面板重建之後、這次改動之前使用者做的其他
+  // 篩選改動全部沖掉。initial 的 DOM 值（checked/value）用這次呼叫當下的
+  // 快照決定沒問題，因為那只影響「這次建面板」畫出來的初始狀態；但每個
+  // onChange handler 要在真正觸發的當下呼叫 getFilters() 拿最新狀態來
+  // spread，不能沿用 initial 快照。
+  const filters = getFilters()
   const nodes: Node[] = []
 
   // 縣市。縣市頁鎖住時不渲染這一組，改顯示鎖住的說明與回首頁的連結。
@@ -109,10 +118,11 @@ export function renderFilters(
           `${city}（${count.toLocaleString('zh-TW')} 家）`,
           filters.cities.includes(city),
           (next) => {
-            const cities = toggleInList(filters.cities, city, next)
+            const current = getFilters()
+            const cities = toggleInList(current.cities, city, next)
             // 縣市變了就把鄉鎮清空：留著別的縣市的鄉鎮會篩到 0 家，
             // 而使用者看不出原因。
-            onChange({ ...filters, cities, towns: [] })
+            onChange({ ...current, cities, towns: [] })
           },
         ),
       )
@@ -145,7 +155,8 @@ export function renderFilters(
           `${town}（${count.toLocaleString('zh-TW')} 家）`,
           filters.towns.includes(key),
           (next) => {
-            onChange({ ...filters, towns: toggleInList(filters.towns, key, next) })
+            const current = getFilters()
+            onChange({ ...current, towns: toggleInList(current.towns, key, next) })
           },
         ),
       )
@@ -160,7 +171,8 @@ export function renderFilters(
   for (const { value, label } of KIND_LABELS) {
     kindFieldset.append(
       buildCheckbox(label, filters.kinds.includes(value), (next) => {
-        onChange({ ...filters, kinds: toggleInList(filters.kinds, value, next) })
+        const current = getFilters()
+        onChange({ ...current, kinds: toggleInList(current.kinds, value, next) })
       }),
     )
   }
@@ -180,7 +192,7 @@ export function renderFilters(
   priceMin.addEventListener('change', () => {
     const parsed = Number(priceMin.value)
     const next = priceMin.value.trim() === '' || !Number.isFinite(parsed) || parsed <= 0 ? null : Math.floor(parsed)
-    onChange({ ...filters, priceMin: next })
+    onChange({ ...getFilters(), priceMin: next })
   })
 
   const priceMax = document.createElement('input')
@@ -193,7 +205,7 @@ export function renderFilters(
   priceMax.addEventListener('change', () => {
     const parsed = Number(priceMax.value)
     const next = priceMax.value.trim() === '' || !Number.isFinite(parsed) || parsed <= 0 ? null : Math.floor(parsed)
-    onChange({ ...filters, priceMax: next })
+    onChange({ ...getFilters(), priceMax: next })
   })
 
   priceFieldset.append(priceMin, priceMax)
@@ -205,8 +217,9 @@ export function renderFilters(
   for (const facility of FILTERABLE_FACILITIES) {
     facilityFieldset.append(
       buildCheckbox(facility, filters.facilities.includes(facility), (next) => {
-        const facilities = toggleInList<FilterableFacility>(filters.facilities, facility, next)
-        onChange({ ...filters, facilities })
+        const current = getFilters()
+        const facilities = toggleInList<FilterableFacility>(current.facilities, facility, next)
+        onChange({ ...current, facilities })
       }),
     )
   }
@@ -219,8 +232,9 @@ export function renderFilters(
   for (const tag of PROMO_TAGS) {
     promoFieldset.append(
       buildCheckbox(tag, filters.promoTags.includes(tag), (next) => {
-        const promoTags = toggleInList<PromoTag>(filters.promoTags, tag, next)
-        onChange({ ...filters, promoTags })
+        const current = getFilters()
+        const promoTags = toggleInList<PromoTag>(current.promoTags, tag, next)
+        onChange({ ...current, promoTags })
       }),
     )
   }
@@ -237,7 +251,7 @@ export function renderFilters(
   for (const { key, label } of FLAG_LABELS) {
     flagFieldset.append(
       buildCheckbox(label, filters[key], (next) => {
-        onChange({ ...filters, [key]: next })
+        onChange({ ...getFilters(), [key]: next })
       }),
     )
   }
@@ -253,7 +267,7 @@ export function renderFilters(
   nameInput.value = filters.nameQuery
   nameInput.placeholder = '輸入名稱的一部分'
   nameInput.addEventListener('input', () => {
-    onChange({ ...filters, nameQuery: nameInput.value })
+    onChange({ ...getFilters(), nameQuery: nameInput.value })
   })
 
   nameLabel.append(nameInput)

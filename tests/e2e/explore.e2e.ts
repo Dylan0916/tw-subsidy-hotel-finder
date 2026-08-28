@@ -46,3 +46,38 @@ test('點地圖上的 pin 會連動到對應的卡片', async ({ page }) => {
     timeout: 10_000,
   })
 })
+
+test('名稱搜尋打多個字不會中途失焦', async ({ page }) => {
+  await page.goto('/')
+  await waitForIsland(page)
+
+  // 用 pressSequentially 而不是 fill：fill 只會發一次 input 事件，測不出
+  // 「每次 input 事件都整個重建篩選面板、把使用者正在打的欄位砍掉」這個
+  // 迴歸（詳見 render-filters 面板重建與 app.ts 的 render() 邏輯）。
+  const nameInput = page.getByPlaceholder('輸入名稱的一部分')
+  await nameInput.click()
+  await nameInput.pressSequentially('長榮鳳凰', { delay: 100 })
+
+  await expect(nameInput).toHaveValue('長榮鳳凰')
+  await expect(nameInput).toBeFocused()
+})
+
+test('連續勾選兩個不相關的篩選條件都會生效', async ({ page }) => {
+  await page.goto('/')
+  await waitForIsland(page)
+
+  // 面板不是每次都重建，勾選設施不會觸發重建，接著勾選業別時，業別的
+  // onChange handler 必須讀到「勾完設施之後」的最新篩選狀態，不能讀到面板
+  // 建立當下的舊快照，否則後面這個動作會把前面設施的改動蓋掉（見
+  // render-filters.ts 用 getFilters() 讀即時狀態、不是收 filters 快照）。
+  await page.getByLabel('溫泉設施').check()
+  await expect(page.locator(COUNT_LINE)).not.toHaveText('')
+
+  await page.getByRole('checkbox', { name: '旅館' }).check()
+  await expect(page.locator(COUNT_LINE)).not.toHaveText('')
+
+  const url = page.url()
+
+  expect(url).toContain('fac=')
+  expect(url).toContain('kind=')
+})
