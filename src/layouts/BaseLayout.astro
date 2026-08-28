@@ -113,6 +113,13 @@ const meta = readMeta()
           if (button !== null) {
             button.addEventListener('click', toggle)
           }
+
+          // 使用者沒手動選過主題時，畫面顏色會透過 CSS media query 自動跟著
+          // 系統翻轉，但切換按鈕的圖示與 aria-label 是 JS 設的，不會自動更新，
+          // 這裡補上監聽讓按鈕狀態跟畫面保持一致。
+          if (typeof window.matchMedia === 'function') {
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncToggleUi)
+          }
         })
       })()
     </script>

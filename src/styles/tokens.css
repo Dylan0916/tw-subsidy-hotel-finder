@@ -1,10 +1,15 @@
 /**
  * 顏色與尺寸 token。
  *
- * 色值一律寫 oklch 字面值，不寫 var(--color-slate-900) 之類的 Tailwind 色盤
- * 引用。已實測（2026-08-28）：Tailwind 4.3.3 沒有把預設色盤輸出到 :root，
- * grep -o "--color-slate-900:" dist/_astro/*.css 找不到任何一筆，寫引用會
- * 靜默失效。註解標明對應的色盤名稱，方便對照來源。
+ * 色值一律寫 oklch 字面值，不透過 CSS 變數引用 Tailwind 內建色盤。已實測
+ * （2026-08-28）：Tailwind 4.3.3 沒有把預設色盤輸出到 :root，寫這種引用
+ * 會靜默失效。註解標明對應的色盤名稱，方便對照來源。
+ *
+ * 這裡刻意不把「引用 Tailwind 色盤變數」那種寫法的完整字面字串寫死在
+ * 說明文字裡：Tailwind 的原始碼掃描器連 CSS 檔案自己的註解都會找候選字，
+ * 寫死完整範例會讓這個檔案自己造成 global.css 開頭註解說的那個問題。
+ * 下面每個 token 後面單純標色盤名稱（不帶變數引用語法）的寫法已實測
+ * 不會誤觸，維持原樣即可。
  *
  * 深色那一組的值只寫一次（--dark-* 前綴），兩個深色入口都只做指派。
  * 三個選擇器都必須存在：少了裸 :root 則淺色沒有基底；少了 @media 那個則
@@ -12,6 +17,10 @@
  */
 
 :root {
+  /* 宣告 color-scheme 讓原生控制項（checkbox、radio、date picker、scrollbar）
+     跟著切換樣式，否則深色模式下這些瀏覽器原生元件仍維持淺色預設。 */
+  color-scheme: light;
+
   /* 淺色，這是基底。
      純白寫 oklch(100% 0 0) 而不是 #ffffff：對比度測試用正規表示式從這個
      檔案解析 oklch 字面值，寫十六進位的話解析不到，測試只能改用寫死的
@@ -80,6 +89,7 @@
 /* 系統偏好深色，但排除使用者明確選了淺色的情況 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    color-scheme: dark;
     --page-bg: var(--dark-page-bg);
     --surface: var(--dark-surface);
     --text: var(--dark-text);
@@ -100,6 +110,7 @@
 
 /* 使用者明確選了深色，優先於系統偏好 */
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --page-bg: var(--dark-page-bg);
   --surface: var(--dark-surface);
   --text: var(--dark-text);
