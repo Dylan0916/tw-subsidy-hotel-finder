@@ -26,6 +26,23 @@ const DETAIL_JS_BUDGET_BYTES = 12 * 1024
  */
 const DETAIL_JS_CHUNK_PREFIX = 'SubsidyCalculator.astro'
 
+/**
+ * 首頁與縣市頁的 JS 預算。
+ *
+ * 這兩類頁面合理地載入地圖島嶼。實測（2026-08-28）Leaflet 加 markercluster
+ * 打包後是 183,904 bytes，加上應用程式碼與試算器不會超過這個上限太多。
+ * 上限設成實測值加餘裕，超過代表有人把大東西 import 進島嶼。
+ *
+ * 本常數必須在實作時依實際量測結果設定，不要照抄一個猜的數字。
+ */
+const EXPLORE_JS_BUDGET_BYTES = 320 * 1024
+
+/**
+ * 允許出現在首頁與縣市頁的 chunk 檔名前綴。
+ * Astro 用元件檔名當 chunk 名稱，所以這是「這兩類頁面只能載入這兩個島嶼」。
+ */
+const EXPLORE_JS_CHUNK_PREFIXES: readonly string[] = ['ExploreApp.astro', 'SubsidyCalculator.astro']
+
 function listExternalJsAssets(html: string): string[] {
   return [...html.matchAll(/["'(]\/_astro\/([^"')\s\\]+)/g)]
     .map((match) => match[1])
@@ -239,6 +256,76 @@ if (aboutJsAssets.length > 0 || aboutInlineScripts > 0) {
 }
 
 console.log('/about 的 JS：0 個')
+
+/**
+ * 首頁與縣市頁的 JS 預算。這兩類頁面合理地載入地圖島嶼，所以不能用詳細頁
+ * 那條「只能有試算器」的規則，但仍要有上限與白名單，否則島嶼會無聲長大。
+ *
+ * 取首頁與一個非空的縣市頁各一個樣本。縣市頁取檔名排序第一個有 index.html
+ * 且掛了島嶼的，零家的縣市（雲林縣）刻意不掛島嶼，會被跳過。
+ */
+function measurePageJs(html: string, label: string): number {
+  const inline = countInlineModuleScripts(html)
+
+  if (inline > 0) {
+    console.error(
+      `${label} 有 ${inline} 個內嵌的 module script。內嵌的 JS 無法跨頁快取，` +
+        `檢查 astro.config.mjs 的 vite.build.assetsInlineLimit 是否為 0。`,
+    )
+    process.exit(1)
+  }
+
+  const assets = listExternalJsAssets(html)
+  const unexpected = assets.filter(
+    (asset) => !EXPLORE_JS_CHUNK_PREFIXES.some((prefix) => asset.startsWith(prefix)),
+  )
+
+  if (unexpected.length > 0) {
+    console.error(
+      `${label} 引用了不該出現的 chunk：${unexpected.join('、')}。` +
+        `這兩類頁面只允許前綴為 ${EXPLORE_JS_CHUNK_PREFIXES.join(' 或 ')} 的 chunk。`,
+    )
+    process.exit(1)
+  }
+
+  const bytes = assets.reduce(
+    (sum, asset) => sum + statSync(join(out, '_astro', asset)).size,
+    0,
+  )
+
+  console.log(
+    `${label} 的 JS：${assets.length} 個 chunk，` +
+      `共 ${(bytes / 1024).toFixed(1)}KB（上限 ${(EXPLORE_JS_BUDGET_BYTES / 1024).toFixed(0)}KB）`,
+  )
+
+  if (bytes > EXPLORE_JS_BUDGET_BYTES) {
+    console.error(
+      `${label} 的 JS 共 ${bytes.toLocaleString('zh-TW')} bytes，` +
+        `超過上限 ${EXPLORE_JS_BUDGET_BYTES.toLocaleString('zh-TW')} bytes。`,
+    )
+    process.exit(1)
+  }
+
+  return bytes
+}
+
+const homeHtml = readFileSync(join(out, 'index.html'), 'utf-8')
+measurePageJs(homeHtml, '首頁')
+
+// 縣市頁取第一個掛了島嶼的樣本。零家的縣市刻意不掛島嶼，會被跳過。
+const cityWithIsland = cityKeys
+  .filter((city) => existsSync(join(out, 'city', city, 'index.html')))
+  .find((city) =>
+    readFileSync(join(out, 'city', city, 'index.html'), 'utf-8').includes('data-explore-root'),
+  )
+
+if (cityWithIsland === undefined) {
+  console.error('沒有任何縣市頁掛上互動主介面，島嶼可能沒有被掛進 CityHotels')
+  process.exit(1)
+}
+
+const cityHtml = readFileSync(join(out, 'city', cityWithIsland, 'index.html'), 'utf-8')
+measurePageJs(cityHtml, `縣市頁（${cityWithIsland}）`)
 
 /**
  * Astro 為 src/pages/404.astro 產出的檔案。它不是路由表裡的路由，
