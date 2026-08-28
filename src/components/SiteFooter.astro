@@ -14,13 +14,16 @@ type Props = { scrapedAt: string }
 const { scrapedAt } = Astro.props
 ---
 
-<footer>
-  <p>
-    本站為非官方整理，一切以交通部觀光署官網公告為準。資料每日更新，可能與官網
-    有一日落差。
-  </p>
-  <p>資料抓取時間：{formatScrapedAt(scrapedAt)}</p>
-  <p>
-    <a href="/about">資料來源與授權</a> <a href="/subsidy">補助規則</a>
-  </p>
+<footer class="page-footer">
+  <div class="container-wide">
+    <p>
+      本站為非官方整理，一切以交通部觀光署官網公告為準。資料每日更新，可能與官網
+      有一日落差。
+    </p>
+    <p>資料抓取時間：{formatScrapedAt(scrapedAt)}</p>
+    <p>
+      <a href="/about" class="nav-link">資料來源與授權</a>
+      <a href="/subsidy" class="nav-link">補助規則</a>
+    </p>
+  </div>
 </footer>
