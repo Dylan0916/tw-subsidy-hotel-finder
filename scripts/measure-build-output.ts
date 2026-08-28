@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { readMeta } from '../lib/data/build-time'
 
 /** dist/ 超過這個大小就停下來找人，因為退路是架構改動而不是微調 */
@@ -42,6 +43,17 @@ const EXPLORE_JS_BUDGET_BYTES = 320 * 1024
  * Astro 用元件檔名當 chunk 名稱，所以這是「這兩類頁面只能載入這兩個島嶼」。
  */
 const EXPLORE_JS_CHUNK_PREFIXES: readonly string[] = ['ExploreApp.astro', 'SubsidyCalculator.astro']
+
+/**
+ * 全部 CSS 的 gzip 上限。
+ *
+ * CSS 是每一頁都會載入的成本，包含 4,288 個詳細頁。JS 有預算但 CSS 沒有的話，
+ * 有人把整套 Tailwind utility 全部具體化、或引入第二套樣式庫，不會有任何警告。
+ *
+ * 實測（2026-08-28）全部 CSS 檔案 gzip 後共 7,632 bytes，上限設成兩倍餘裕，
+ * 與 DETAIL_JS_BUDGET_BYTES 的做法一致。
+ */
+const CSS_BUDGET_GZIP_BYTES = 15264
 
 function listExternalJsAssets(html: string): string[] {
   return [...html.matchAll(/["'(]\/_astro\/([^"')\s\\]+)/g)]
@@ -402,6 +414,36 @@ if (realRoutePages !== expectedRoutePages) {
       `${meta.totalHotels.toLocaleString('zh-TW')} 家旅宿 + 2），不是寫死的數字。` +
       `實際頁數比預期少代表某類路由沒有產生；實際頁數比預期多代表 dist/ 有不該存在的頁面` +
       `（例如殘留的舊 build 產物，或有人手動放了檔案進去）。`,
+  )
+  process.exit(1)
+}
+
+/**
+ * CSS 的 gzip 總量。用 gzip 後的大小而不是原始大小：CSS 重複性高，
+ * 壓縮率通常超過 80%，原始大小會嚴重高估實際傳輸成本。
+ */
+const cssFiles = readdirSync(join(out, '_astro')).filter((name) => name.endsWith('.css'))
+
+if (cssFiles.length === 0) {
+  console.error('dist/_astro/ 底下沒有任何 CSS 檔案。樣式可能整個沒有被打包進去。')
+  process.exit(1)
+}
+
+const cssGzipBytes = cssFiles.reduce(
+  (sum, name) => sum + gzipSync(readFileSync(join(out, '_astro', name))).length,
+  0,
+)
+
+console.log(
+  `CSS：${cssFiles.length} 個檔案，gzip 後共 ${(cssGzipBytes / 1024).toFixed(1)}KB` +
+    `（上限 ${(CSS_BUDGET_GZIP_BYTES / 1024).toFixed(0)}KB）`,
+)
+
+if (cssGzipBytes > CSS_BUDGET_GZIP_BYTES) {
+  console.error(
+    `CSS 的 gzip 總量 ${cssGzipBytes.toLocaleString('zh-TW')} bytes 超過上限 ` +
+      `${CSS_BUDGET_GZIP_BYTES.toLocaleString('zh-TW')} bytes。` +
+      `這個成本每一頁都要付，包含 ${expectedHotelPages.toLocaleString('zh-TW')} 個詳細頁。`,
   )
   process.exit(1)
 }
