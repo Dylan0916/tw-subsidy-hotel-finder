@@ -1,0 +1,464 @@
+/**
+ * 語意化樣式層。
+ *
+ * 元件只寫這裡定義的 class 名稱，顏色一律走 var(--token)，所以深色模式
+ * 只要換 token 值就好，不需要在任何地方寫 dark: 變體。
+ *
+ * 純版面（flex、grid、間距）可以直接用 Tailwind utility 寫在 .astro 樣板裡。
+ * 分界線是「會不會需要換色或換主題」：會的進這裡，不會的用 utility。
+ */
+
+/* ---------- 基礎 ---------- */
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--text);
+  background: var(--page-bg);
+}
+
+/* Tailwind 的 preflight 把標題設成 font-size: inherit、清單設成
+   list-style: none，所以本站的標題現在完全沒有層級、清單沒有符號。
+   這裡不是美化，是把 preflight 清掉的東西補回來。 */
+h1 {
+  font-size: var(--text-h1);
+  line-height: var(--leading-h1);
+  font-weight: 700;
+}
+
+h2 {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  font-weight: 700;
+}
+
+h3 {
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+  font-weight: 600;
+}
+
+a {
+  color: var(--link);
+}
+
+/* 鍵盤操作的 focus 外框。只用 :focus-visible 不用 :focus，否則滑鼠點擊
+   也會出現外框，那對滑鼠使用者是視覺噪音。 */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- 版面 ---------- */
+
+.page {
+  min-height: 100vh;
+  background: var(--page-bg);
+}
+
+.page-header {
+  height: var(--header-height);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-decorative);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.page-header-inner {
+  max-width: var(--max-wide);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.page-main {
+  padding: 1.5rem 0;
+}
+
+.page-footer {
+  border-top: 1px solid var(--border-decorative);
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  padding: 1.5rem 1rem;
+  margin-top: 2rem;
+}
+
+.container-wide {
+  max-width: var(--max-wide);
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.container-detail {
+  max-width: var(--max-detail);
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.container-prose {
+  max-width: var(--max-prose);
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.container-form {
+  max-width: var(--max-form);
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+/* ---------- 探索版面（篩選側欄加地圖加清單）---------- */
+
+.explore-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+@media (min-width: 1024px) {
+  .explore-layout {
+    grid-template-columns: var(--sidebar-width) 1fr;
+  }
+}
+
+.explore-sidebar {
+  background: var(--surface);
+  padding: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .explore-sidebar {
+    border-right: 1px solid var(--border-decorative);
+    /* 自己捲動而不是跟著頁面捲。這裡的 overflow 不影響地圖的 sticky：
+       地圖在 .explore-content 裡，不是這個元素的後代。 */
+    max-height: calc(100vh - var(--header-height));
+    overflow-y: auto;
+    position: sticky;
+    top: var(--header-height);
+  }
+}
+
+/* 地圖 sticky 的祖先鏈上不得出現 overflow: hidden|auto|scroll，
+   否則 sticky 會完全不生效而且沒有任何錯誤訊息。這個元素刻意不設 overflow。 */
+.explore-content {
+  min-width: 0;
+}
+
+.explore-map-sticky {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 10;
+  background: var(--page-bg);
+}
+
+/* ---------- 卡片 ---------- */
+
+.card {
+  display: flex;
+  gap: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border-decorative);
+  border-radius: 0.625rem;
+  padding: 0.75rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+}
+
+.card-thumb {
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+
+.card-thumb-empty {
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  flex-shrink: 0;
+  border: 1px dashed var(--border-decorative);
+  border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+}
+
+.card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.card-title {
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+  font-weight: 600;
+  margin: 0;
+}
+
+.card-meta {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  margin: 0;
+}
+
+.card-promo {
+  color: var(--link);
+  font-size: var(--text-small);
+  margin: 0;
+}
+
+.card-facilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.125rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.card-official {
+  font-size: var(--text-small);
+  align-self: flex-start;
+}
+
+.focused-card {
+  /* 用 outline 而不是 border：outline 不佔版面空間，不會讓卡片跳動。
+     這條原本在 ExploreApp.astro 的 <style> 裡，但 Astro 的 scoped 樣式
+     會加上 scope 標記，而卡片是 render-list.ts 用 JS 建的、沒有那個標記，
+     導致樣式永遠對不上。搬到全域就不受 scope 影響。 */
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* render-list.ts 設的是 data-focused 屬性。這條與 .focused-card 並存，
+   讓屬性與 class 兩種寫法都吃得到同一組樣式。屬性是既有介面（e2e 測試
+   與 focusCard 都用它），不因為加了 class 就移除。 */
+[data-explore-list] [data-focused='true'] {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- 小標籤 ---------- */
+
+.badge {
+  display: inline-block;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  border: 1px solid var(--badge-border);
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  font-size: var(--text-tiny);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* ---------- 按鈕 ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.375rem;
+  font-size: var(--text-small);
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn-primary {
+  background: var(--btn-bg);
+  color: var(--btn-text);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border-control);
+}
+
+/* ---------- 表單 ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--text-small);
+}
+
+.field-input {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-control);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  font-size: var(--text-small);
+  width: 100%;
+}
+
+.field-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1875rem 0;
+  cursor: pointer;
+  font-size: var(--text-small);
+}
+
+.check-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.check-count {
+  color: var(--text-muted);
+  font-size: var(--text-tiny);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.filter-group {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.filter-legend {
+  font-size: var(--text-small);
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 0.375rem;
+}
+
+/* ---------- 導航 ---------- */
+
+.nav-link {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  color: var(--link);
+}
+
+.nav-link-active {
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* ---------- 長文 ---------- */
+
+/* 清單符號只在 .prose 裡補回來，不在全域補。篩選側欄與縣市頁的卡片清單
+   也用 <ul>，那些不該有符號。 */
+.prose p {
+  margin: 0 0 1rem;
+}
+
+.prose h2 {
+  margin: 2rem 0 0.75rem;
+}
+
+.prose h3 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.prose ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+.prose ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+.prose li {
+  margin-bottom: 0.375rem;
+}
+
+/* ---------- 工具 ---------- */
+
+.mobile-only {
+  display: initial;
+}
+
+.desktop-only {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .mobile-only {
+    display: none;
+  }
+
+  .desktop-only {
+    display: initial;
+  }
+}
+
+/* ---------- 覆蓋層 ---------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--page-bg);
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-decorative);
+  flex-shrink: 0;
+}
+
+.overlay-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ---------- 地圖 ---------- */
+
+/* 地圖必須有明確高度，否則 Leaflet 會渲染成 0 像素高而完全看不見。
+   這條原本在 ExploreApp.astro 的 <style> 裡。 */
+[data-explore-map] {
+  height: 45vh;
+  min-height: 280px;
+}
+
+/* 覆蓋層裡的地圖佔滿剩餘高度，不用 vh：覆蓋層已經是 flex 直向。 */
+.overlay-body [data-explore-map] {
+  height: 100%;
+  min-height: 0;
+}
