@@ -1,0 +1,118 @@
+/**
+ * 顏色與尺寸 token。
+ *
+ * 色值一律寫 oklch 字面值，不寫 var(--color-slate-900) 之類的 Tailwind 色盤
+ * 引用。已實測（2026-08-28）：Tailwind 4.3.3 沒有把預設色盤輸出到 :root，
+ * grep -o "--color-slate-900:" dist/_astro/*.css 找不到任何一筆，寫引用會
+ * 靜默失效。註解標明對應的色盤名稱，方便對照來源。
+ *
+ * 深色那一組的值只寫一次（--dark-* 前綴），兩個深色入口都只做指派。
+ * 三個選擇器都必須存在：少了裸 :root 則淺色沒有基底；少了 @media 那個則
+ * 系統深色不生效；少了 [data-theme='dark'] 則手動切深色不生效。
+ */
+
+:root {
+  /* 淺色，這是基底。
+     純白寫 oklch(100% 0 0) 而不是 #ffffff：對比度測試用正規表示式從這個
+     檔案解析 oklch 字面值，寫十六進位的話解析不到，測試只能改用寫死的
+     白色常數，那就變成隱藏耦合，有人把 --surface 改成別的顏色測試仍會
+     測白色而靜默放過。 */
+  --page-bg: oklch(98.4% 0.003 247.858); /* slate-50 */
+  --surface: oklch(100% 0 0); /* white */
+  --text: oklch(20.8% 0.042 265.755); /* slate-900 */
+  --text-muted: oklch(55.4% 0.046 257.417); /* slate-500 */
+  --link: oklch(51.1% 0.096 186.391); /* teal-700 */
+  --btn-bg: oklch(51.1% 0.096 186.391); /* teal-700 */
+  --btn-text: oklch(100% 0 0); /* white */
+  --border-decorative: oklch(92.9% 0.013 255.508); /* slate-200 */
+  --border-control: oklch(55.4% 0.046 257.417); /* slate-500 */
+  --badge-bg: oklch(98.4% 0.014 180.72); /* teal-50 */
+  --badge-text: oklch(43.7% 0.078 188.216); /* teal-800 */
+  --badge-border: oklch(91% 0.096 180.426); /* teal-200 */
+  --focus-ring: oklch(51.1% 0.096 186.391); /* teal-700 */
+  --pin-fill: oklch(60% 0.118 184.704); /* teal-600 */
+  --pin-stroke: oklch(43.7% 0.078 188.216); /* teal-800 */
+
+  /* 深色那一組的值，只在這裡寫一次 */
+  --dark-page-bg: oklch(20.8% 0.042 265.755); /* slate-900 */
+  --dark-surface: oklch(27.9% 0.041 260.031); /* slate-800 */
+  --dark-text: oklch(96.8% 0.007 247.896); /* slate-100 */
+  --dark-text-muted: oklch(70.4% 0.04 256.788); /* slate-400 */
+  --dark-link: oklch(77.7% 0.152 181.912); /* teal-400 */
+  --dark-btn-bg: oklch(77.7% 0.152 181.912); /* teal-400 */
+  --dark-btn-text: oklch(20.8% 0.042 265.755); /* slate-900 */
+  --dark-border-decorative: oklch(37.2% 0.044 257.287); /* slate-700 */
+  --dark-border-control: oklch(55.4% 0.046 257.417); /* slate-500 */
+  --dark-badge-bg: oklch(27.7% 0.046 192.524); /* teal-950 */
+  --dark-badge-text: oklch(85.5% 0.138 181.071); /* teal-300 */
+  --dark-focus-ring: oklch(77.7% 0.152 181.912); /* teal-400 */
+  --dark-pin-fill: oklch(70.4% 0.14 182.503); /* teal-500 */
+  --dark-pin-stroke: oklch(85.5% 0.138 181.071); /* teal-300 */
+
+  /* 字體。不用網路字體：一套繁中字體檔動輒 2 到 10 MB，系統字體是 0 KB。
+     system-ui 先行讓各平台自己挑，後面是具名退路。 */
+  --font-sans: system-ui, -apple-system, 'Noto Sans TC', 'PingFang TC',
+    'Microsoft JhengHei', sans-serif;
+
+  /* 字級與行高。內文行高 1.7 而非 1.5：繁中字面飽滿，行距太窄整段會糊成一片。 */
+  --text-h1: 1.75rem;
+  --text-h2: 1.25rem;
+  --text-h3: 1.0625rem;
+  --text-body: 1rem;
+  --text-small: 0.875rem;
+  --text-tiny: 0.75rem;
+  --leading-h1: 1.3;
+  --leading-h2: 1.4;
+  --leading-h3: 1.5;
+  --leading-body: 1.7;
+  --leading-small: 1.6;
+
+  /* 版面尺寸 */
+  --header-height: 3.5rem;
+  --sidebar-width: 280px;
+  --max-wide: 1536px;
+  --max-detail: 720px;
+  --max-prose: 680px;
+  --max-form: 560px;
+  --thumb-size: 104px;
+}
+
+/* 系統偏好深色，但排除使用者明確選了淺色的情況 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --page-bg: var(--dark-page-bg);
+    --surface: var(--dark-surface);
+    --text: var(--dark-text);
+    --text-muted: var(--dark-text-muted);
+    --link: var(--dark-link);
+    --btn-bg: var(--dark-btn-bg);
+    --btn-text: var(--dark-btn-text);
+    --border-decorative: var(--dark-border-decorative);
+    --border-control: var(--dark-border-control);
+    --badge-bg: var(--dark-badge-bg);
+    --badge-text: var(--dark-badge-text);
+    --badge-border: transparent;
+    --focus-ring: var(--dark-focus-ring);
+    --pin-fill: var(--dark-pin-fill);
+    --pin-stroke: var(--dark-pin-stroke);
+  }
+}
+
+/* 使用者明確選了深色，優先於系統偏好 */
+:root[data-theme='dark'] {
+  --page-bg: var(--dark-page-bg);
+  --surface: var(--dark-surface);
+  --text: var(--dark-text);
+  --text-muted: var(--dark-text-muted);
+  --link: var(--dark-link);
+  --btn-bg: var(--dark-btn-bg);
+  --btn-text: var(--dark-btn-text);
+  --border-decorative: var(--dark-border-decorative);
+  --border-control: var(--dark-border-control);
+  --badge-bg: var(--dark-badge-bg);
+  --badge-text: var(--dark-badge-text);
+  --badge-border: transparent;
+  --focus-ring: var(--dark-focus-ring);
+  --pin-fill: var(--dark-pin-fill);
+  --pin-stroke: var(--dark-pin-stroke);
+}
