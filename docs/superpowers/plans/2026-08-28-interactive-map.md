@@ -3008,10 +3008,10 @@ git commit -m "feat: 加入 17 項篩選控件與房價未公告的排除筆數�
 
 - [ ] **Step 1: `app.ts` 加入網址讀寫**
 
-import 區塊加兩行：
+import 區塊加兩行（`map-view.ts` 那行要連 `MapView` 型別一起 import，下面的 `writeUrl` 與 `readUrl` 兩個函式都用得到它）：
 
 ```ts
-import { mapViewToSearchParams, searchParamsToMapView } from '@/lib/filters/map-view'
+import { mapViewToSearchParams, searchParamsToMapView, type MapView } from '@/lib/filters/map-view'
 import { filtersToSearchParams, searchParamsToFilters } from '@/lib/filters/url'
 ```
 
@@ -3045,12 +3045,6 @@ function readUrl(): { filters: FilterState; view: MapView | null } {
 
   return { filters: searchParamsToFilters(params), view: searchParamsToMapView(params) }
 }
-```
-
-`MapView` 型別也要 import：
-
-```ts
-import { mapViewToSearchParams, searchParamsToMapView, type MapView } from '@/lib/filters/map-view'
 ```
 
 - [ ] **Step 2: `start` 開機時讀網址**
