@@ -9,6 +9,12 @@ import { DEFAULT_VIEW } from '@/src/components/map/tile-config'
 import { mapViewToSearchParams, searchParamsToMapView, type MapView } from '@/lib/filters/map-view'
 import { filtersToSearchParams, searchParamsToFilters } from '@/lib/filters/url'
 
+declare global {
+  interface WindowEventMap {
+    themechange: CustomEvent<{ theme: 'light' | 'dark' }>
+  }
+}
+
 /**
  * 互動主介面的 orchestration。
  *
@@ -260,6 +266,19 @@ export function start(root: HTMLElement): void {
       window.requestAnimationFrame(() => {
         state.map?.refreshSize()
       })
+    })
+  }
+
+  // 主題切換時重畫 pin。Leaflet 收字串色值不吃 CSS 變數，CSS 那一套換色
+  // 不會影響已經畫好的 pin。事件由 BaseLayout 的 inline script 發出。
+  window.addEventListener('themechange', () => {
+    state.map?.refreshPinStyle()
+  })
+
+  // 使用者沒有手動選過主題時，系統偏好改變也要跟著換。
+  if (typeof window.matchMedia === 'function') {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      state.map?.refreshPinStyle()
     })
   }
 }

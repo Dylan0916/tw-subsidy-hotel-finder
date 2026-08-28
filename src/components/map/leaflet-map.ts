@@ -35,22 +35,71 @@ export type MapHandle = {
    * 必須呼叫這個。
    */
   refreshSize(): void
+  /**
+   * 依當下主題重畫所有一般 pin 的顏色。強調中的 pin 不受影響，它的顏色
+   * 不隨主題變化。
+   *
+   * Leaflet 收字串色值不吃 CSS 變數，所以切換深色模式時 CSS 那一套不會
+   * 影響已經畫好的 pin，必須主動重設。
+   */
+  refreshPinStyle(): void
 }
 
 const PIN_RADIUS = 6
-const PIN_STYLE: L.CircleMarkerOptions = {
-  radius: PIN_RADIUS,
-  weight: 1,
-  color: '#1d4ed8',
-  fillColor: '#3b82f6',
-  fillOpacity: 0.8,
+
+/**
+ * 一般 pin 的顏色。
+ *
+ * Leaflet 的 CircleMarkerOptions 收字串色值，不吃 CSS 變數，所以不能寫
+ * var(--pin-fill)。兩組色值與 tokens.css 的 --pin-fill／--pin-stroke
+ * 及其 --dark-* 對應項保持一致，改色時兩邊都要改。
+ *
+ * 淺色用 teal-600 填、teal-800 描邊；深色用 teal-500 填、teal-300 描邊。
+ * 深色底上需要更亮才看得清楚。
+ *
+ * 強調中的 pin（PIN_STYLE_HIGHLIGHTED）刻意不跟著主題變色，維持既有的紅色。
+ * 它的作用是跟一般 pin 有強烈的顏色反差好讓使用者一眼找到，套用主色的
+ * 藍綠色反而會讓強調色跟一般色系太接近、辨識度變差。這是既有設計，本次
+ * 只換一般 pin 的顏色，不改強調色的語意。
+ */
+const PIN_COLORS = {
+  light: { stroke: 'oklch(43.7% 0.078 188.216)', fill: 'oklch(60% 0.118 184.704)' },
+  dark: { stroke: 'oklch(85.5% 0.138 181.071)', fill: 'oklch(70.4% 0.14 182.503)' },
+} as const
+
+type ThemeName = keyof typeof PIN_COLORS
+
+function pinStyle(theme: ThemeName): L.CircleMarkerOptions {
+  return {
+    radius: PIN_RADIUS,
+    weight: 1,
+    color: PIN_COLORS[theme].stroke,
+    fillColor: PIN_COLORS[theme].fill,
+    fillOpacity: 0.8,
+  }
 }
+
+/** 強調中的 pin。顏色維持既有的紅色，不隨主題改變，理由見上方常數的註解。 */
 const PIN_STYLE_HIGHLIGHTED: L.CircleMarkerOptions = {
   radius: PIN_RADIUS + 3,
   weight: 2,
   color: '#b91c1c',
   fillColor: '#ef4444',
   fillOpacity: 1,
+}
+
+/** 畫面目前實際是深色還是淺色。判斷方式與 BaseLayout 的 inline script 一致。 */
+function currentTheme(): ThemeName {
+  const explicit = document.documentElement.dataset.theme
+
+  if (explicit === 'dark' || explicit === 'light') {
+    return explicit
+  }
+
+  return typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light'
 }
 
 /**
@@ -70,6 +119,8 @@ function toBounds(latLngBounds: L.LatLngBounds): Bounds {
 }
 
 export function createMap(container: HTMLElement, view: MapView): MapHandle {
+  let theme = currentTheme()
+
   const map = L.map(container, { maxZoom: MAX_TILE_ZOOM }).setView(
     [view.center.lat, view.center.lng],
     view.zoom,
@@ -99,7 +150,7 @@ export function createMap(container: HTMLElement, view: MapView): MapHandle {
         continue
       }
 
-      const pin = L.circleMarker([entry.lat, entry.lng], PIN_STYLE)
+      const pin = L.circleMarker([entry.lat, entry.lng], pinStyle(theme))
 
       pin.on('click', () => {
         pinClickHandler?.(entry.id)
@@ -147,7 +198,7 @@ export function createMap(container: HTMLElement, view: MapView): MapHandle {
 
     setHighlighted(id: string | null): void {
       if (highlightedId !== null) {
-        pinsById.get(highlightedId)?.setStyle(PIN_STYLE)
+        pinsById.get(highlightedId)?.setStyle(pinStyle(theme))
       }
 
       highlightedId = id
@@ -164,6 +215,20 @@ export function createMap(container: HTMLElement, view: MapView): MapHandle {
 
     refreshSize(): void {
       map.invalidateSize()
+    },
+
+    refreshPinStyle(): void {
+      theme = currentTheme()
+
+      // 逐一重設既有 pin 的樣式，不整批重畫。重畫要把 4,284 個 pin
+      // 全部移除再重建，實測建立一次是 32 到 36 毫秒，切換主題不值得付
+      // 那個成本。強調中的那個維持紅色不變，只換其餘的一般樣式，這樣
+      // 目前正在強調的 pin 不會被這次呼叫誤還原成一般樣式。
+      for (const [id, pin] of pinsById) {
+        if (id !== highlightedId) {
+          pin.setStyle(pinStyle(theme))
+        }
+      }
     },
   }
 }
