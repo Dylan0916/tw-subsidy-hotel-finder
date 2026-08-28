@@ -81,3 +81,18 @@ test('連續勾選兩個不相關的篩選條件都會生效', async ({ page }) 
   expect(url).toContain('fac=')
   expect(url).toContain('kind=')
 })
+
+test('房價輸入無效數字後，欄位顯示會跟著回到清空狀態', async ({ page }) => {
+  await page.goto('/')
+  await waitForIsland(page)
+
+  // 面板不是每次都重建，所以輸入框顯示值不會自動被重建蓋回去。
+  // change handler 必須自己把顯示值 snap 回實際生效的篩選狀態，
+  // 否則畫面留著「-5」但網址其實沒有 pmin，變成看得到的謊話。
+  const priceMinInput = page.getByPlaceholder('最低')
+  await priceMinInput.fill('-5')
+  await priceMinInput.blur()
+
+  await expect(priceMinInput).toHaveValue('')
+  expect(page.url()).not.toContain('pmin=')
+})

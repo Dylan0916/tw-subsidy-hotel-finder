@@ -192,6 +192,8 @@ export function renderFilters(
   priceMin.addEventListener('change', () => {
     const parsed = Number(priceMin.value)
     const next = priceMin.value.trim() === '' || !Number.isFinite(parsed) || parsed <= 0 ? null : Math.floor(parsed)
+
+    priceMin.value = next === null ? '' : `${next}`
     onChange({ ...getFilters(), priceMin: next })
   })
 
@@ -205,6 +207,8 @@ export function renderFilters(
   priceMax.addEventListener('change', () => {
     const parsed = Number(priceMax.value)
     const next = priceMax.value.trim() === '' || !Number.isFinite(parsed) || parsed <= 0 ? null : Math.floor(parsed)
+
+    priceMax.value = next === null ? '' : `${next}`
     onChange({ ...getFilters(), priceMax: next })
   })
 
