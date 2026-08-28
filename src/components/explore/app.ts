@@ -1,7 +1,8 @@
-import { fetchIndex } from '@/lib/data/client'
+import { fetchIndex, fetchMeta } from '@/lib/data/client'
 import { EMPTY_FILTERS, type FilterState } from '@/lib/filters/predicates'
-import type { IndexEntry } from '@/lib/types'
+import type { IndexEntry, Meta } from '@/lib/types'
 import { deriveExploreView } from '@/src/components/explore/view-model'
+import { renderFilters } from '@/src/components/filters/render-filters'
 import { focusCard, renderList } from '@/src/components/list/render-list'
 import { createMap, type MapHandle } from '@/src/components/map/leaflet-map'
 import { DEFAULT_VIEW } from '@/src/components/map/tile-config'
@@ -18,6 +19,7 @@ import { DEFAULT_VIEW } from '@/src/components/map/tile-config'
 
 type State = {
   entries: readonly IndexEntry[]
+  meta: Meta | null
   filters: FilterState
   map: MapHandle | null
 }
@@ -45,7 +47,7 @@ function showError(root: HTMLElement, message: string, onRetry: () => void): voi
 }
 
 export function start(root: HTMLElement): void {
-  const state: State = { entries: [], filters: EMPTY_FILTERS, map: null }
+  const state: State = { entries: [], meta: null, filters: EMPTY_FILTERS, map: null }
 
   function render(): void {
     const map = state.map
@@ -73,6 +75,24 @@ export function start(root: HTMLElement): void {
     if (status !== null) {
       status.textContent = ''
     }
+
+    const filtersContainer = findElement(root, '[data-explore-filters]')
+
+    if (filtersContainer !== null && state.meta !== null) {
+      renderFilters(
+        filtersContainer,
+        state.filters,
+        {
+          cityCounts: state.meta.cityCounts,
+          townCounts: state.meta.townCounts,
+          lockedCity: null,
+        },
+        (next: FilterState) => {
+          state.filters = next
+          render()
+        },
+      )
+    }
   }
 
   async function boot(): Promise<void> {
@@ -99,10 +119,13 @@ export function start(root: HTMLElement): void {
     }
 
     try {
-      state.entries = await fetchIndex()
+      const [entries, meta] = await Promise.all([fetchIndex(), fetchMeta()])
+      state.entries = entries
+      state.meta = meta
     } catch {
       // 抓取失敗顯示錯誤與重試，不是空白畫面（上游 spec §11）。
-      // 刻意不把錯誤細節寫進畫面：對使用者沒有意義，而重試才是他要的動作。
+      // index.json 與 meta.json 平行抓取，任一失敗走同一條路徑：缺 meta 時
+      // 篩選列不出鄉鎮與縣市，那個介面比錯誤訊息更難理解。
       showError(root, '旅宿資料載入失敗，可能是網路問題。', () => {
         void boot()
       })
