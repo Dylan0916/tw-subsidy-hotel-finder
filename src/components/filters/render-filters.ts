@@ -91,6 +91,14 @@ function buildCheckbox(
     const countText = document.createElement('span')
     countText.className = 'check-count'
     countText.textContent = count.toLocaleString('zh-TW')
+
+    // 視覺上只顯示數字（維持側欄靠右對齊的排版），但可及名稱要有「家」
+    // 這個單位，不然螢幕閱讀器唸出來像是「新北市 140」，聽起來沒頭沒尾。
+    const unit = document.createElement('span')
+    unit.className = 'visually-hidden'
+    unit.textContent = ' 家'
+    countText.append(unit)
+
     wrapper.append(countText)
   }
 

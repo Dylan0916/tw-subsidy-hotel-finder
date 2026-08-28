@@ -22,8 +22,7 @@ const { scrapedAt } = Astro.props
     </p>
     <p>資料抓取時間：{formatScrapedAt(scrapedAt)}</p>
     <p>
-      <a href="/about" class="nav-link">資料來源與授權</a>
-      <a href="/subsidy" class="nav-link">補助規則</a>
+      <a href="/about" class="nav-link">資料來源與授權</a><span aria-hidden="true"> · </span><a href="/subsidy" class="nav-link">補助規則</a>
     </p>
   </div>
 </footer>

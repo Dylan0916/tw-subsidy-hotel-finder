@@ -29,14 +29,18 @@ const LINKS: ReadonlyArray<{ href: string; label: string }> = [
 
 <header class="page-header">
   <div class="page-header-inner">
-    <a href="/" class="nav-link-active" style="text-decoration: none; font-weight: 700;">
+    <a href="/" style="text-decoration: none; font-weight: 700; color: var(--text);">
       平日住宿補助旅宿地圖
     </a>
 
     <nav style="margin-left: auto; display: flex; align-items: center; gap: 1rem;">
       {
         LINKS.map((link) => (
-          <a href={link.href} class:list={['nav-link', { 'nav-link-active': isCurrent(link.href) }]}>
+          <a
+            href={link.href}
+            class:list={['nav-link', { 'nav-link-active': isCurrent(link.href) }]}
+            aria-current={isCurrent(link.href) ? 'page' : undefined}
+          >
             {link.label}
           </a>
         ))
