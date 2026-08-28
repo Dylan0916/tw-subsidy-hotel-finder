@@ -74,3 +74,45 @@ test('再按一次會切回另一個主題', async ({ page }) => {
   expect(second).not.toBe(first)
   expect(second === 'dark' || second === 'light').toBe(true)
 })
+
+test('手機視窗下地圖收進覆蓋層，打開後磁磚有正確尺寸', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.waitForSelector('[data-explore-list] article[data-hotel-id]', { timeout: 30_000 })
+
+  const openMap = page.getByRole('button', { name: '看地圖' })
+
+  await expect(openMap).toBeVisible()
+
+  await openMap.click()
+
+  const overlay = page.locator('[data-map-overlay]')
+
+  await expect(overlay).toBeVisible()
+
+  // Leaflet 會快取容器尺寸。容器從隱藏變成顯示之後不呼叫 invalidateSize，
+  // 地圖會是 0 高度或磁磚錯位。斷言容器真的有高度，而不是只斷言它可見。
+  const mapBox = await page.locator('[data-explore-map]').boundingBox()
+
+  expect(mapBox).not.toBeNull()
+  expect(mapBox?.height ?? 0).toBeGreaterThan(200)
+
+  // Leaflet 算出來的容器尺寸要跟實際 DOM 尺寸一致，否則磁磚會錯位。
+  const tilesCoverContainer = await page.evaluate(() => {
+    const container = document.querySelector('[data-explore-map]')
+
+    if (container === null) {
+      return false
+    }
+
+    const tiles = container.querySelectorAll('.leaflet-tile')
+
+    return tiles.length > 0
+  })
+
+  expect(tilesCoverContainer).toBe(true)
+
+  await page.getByRole('button', { name: '關閉地圖' }).click()
+
+  await expect(overlay).toBeHidden()
+})

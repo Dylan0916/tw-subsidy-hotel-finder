@@ -433,6 +433,12 @@ a {
   flex-direction: column;
 }
 
+/* [hidden] 的預設 display: none 會被 .overlay 的 display: flex 蓋掉，
+   要明確寫回來，否則覆蓋層一直是開著的。 */
+.overlay[hidden] {
+  display: none;
+}
+
 .overlay-header {
   display: flex;
   align-items: center;

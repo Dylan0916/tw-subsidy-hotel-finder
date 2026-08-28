@@ -24,8 +24,20 @@ const { city } = Astro.props
   </aside>
 
   <div class="explore-content">
-    <div class="explore-map-sticky">
+    <button type="button" class="btn btn-ghost mobile-only" data-open-map style="margin: 0.5rem 1rem;">
+      看地圖
+    </button>
+
+    <div class="explore-map-sticky desktop-only" data-map-desktop>
       <div data-explore-map></div>
+    </div>
+
+    <div class="overlay" data-map-overlay hidden>
+      <div class="overlay-header">
+        <strong>地圖</strong>
+        <button type="button" class="btn btn-ghost" data-close-map>關閉地圖</button>
+      </div>
+      <div class="overlay-body" data-map-overlay-body></div>
     </div>
 
     <p data-explore-status class="card-meta" style="padding: 0.5rem 1rem;">

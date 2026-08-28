@@ -219,4 +219,47 @@ export function start(root: HTMLElement): void {
   }
 
   void boot()
+
+  // 手機版把地圖搬進全螢幕覆蓋層。只有一個地圖實例，用搬移而不是做兩個：
+  // 兩個實例意味著兩份 4,284 個 pin，記憶體與初始化成本都翻倍，狀態還要同步。
+  // 這段跟 boot() 平行，不等地圖建好：使用者按「看地圖」時 state.map 可能
+  // 還是 null（網路慢、資料還沒抓完），用 optional chaining 呼叫
+  // refreshSize()。createMap 一開始就會用容器當下的實際尺寸初始化，
+  // 只有「後續容器尺寸變更」才需要手動呼叫 refreshSize()。
+  const mapContainer = findElement(root, '[data-explore-map]')
+  const desktopSlot = findElement(root, '[data-map-desktop]')
+  const overlay = findElement(root, '[data-map-overlay]')
+  const overlayBody = findElement(root, '[data-map-overlay-body]')
+  const openMapButton = findElement(root, '[data-open-map]')
+  const closeMapButton = findElement(root, '[data-close-map]')
+
+  if (
+    mapContainer !== null &&
+    desktopSlot !== null &&
+    overlay !== null &&
+    overlayBody !== null &&
+    openMapButton !== null &&
+    closeMapButton !== null
+  ) {
+    openMapButton.addEventListener('click', () => {
+      overlayBody.append(mapContainer)
+      overlay.removeAttribute('hidden')
+
+      // 容器剛從隱藏變成顯示，Leaflet 快取的尺寸還是舊的。不呼叫這個
+      // 會看到 0 高度或磁磚錯位的地圖。用 requestAnimationFrame 等版面
+      // 算完，直接呼叫的話容器可能還沒有實際尺寸。
+      window.requestAnimationFrame(() => {
+        state.map?.refreshSize()
+      })
+    })
+
+    closeMapButton.addEventListener('click', () => {
+      overlay.setAttribute('hidden', '')
+      desktopSlot.append(mapContainer)
+
+      window.requestAnimationFrame(() => {
+        state.map?.refreshSize()
+      })
+    })
+  }
 }

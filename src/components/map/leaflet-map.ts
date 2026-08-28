@@ -27,6 +27,14 @@ export type MapHandle = {
   onPinClick(handler: (id: string) => void): void
   /** 讓某個 id 的 pin 進入或離開強調狀態 */
   setHighlighted(id: string | null): void
+  /**
+   * 通知 Leaflet 重新量測容器尺寸。
+   *
+   * Leaflet 會快取容器尺寸，容器從隱藏變成顯示或尺寸改變之後不通知它，
+   * 地圖會渲染成 0 高度或磁磚錯位。手機版的地圖藏在覆蓋層裡，打開時
+   * 必須呼叫這個。
+   */
+  refreshSize(): void
 }
 
 const PIN_RADIUS = 6
@@ -152,6 +160,10 @@ export function createMap(container: HTMLElement, view: MapView): MapHandle {
           pin.bringToFront()
         }
       }
+    },
+
+    refreshSize(): void {
+      map.invalidateSize()
     },
   }
 }
