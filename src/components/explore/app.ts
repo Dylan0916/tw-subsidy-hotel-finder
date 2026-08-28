@@ -78,10 +78,21 @@ function readUrl(): { filters: FilterState; view: MapView | null } {
 
 export function start(root: HTMLElement): void {
   const fromUrl = readUrl()
+
+  /**
+   * 縣市頁的預選縣市。用 data attribute 帶入而不是解析 location.pathname：
+   * 解析路徑會讓島嶼依賴網址長相，之後路由一改就默默壞掉，而且寫測試要
+   * 假造 location。
+   */
+  const lockedCity = root.dataset.city ?? null
+
   const state: State = {
     entries: [],
     meta: null,
-    filters: fromUrl.filters,
+    // 鎖定縣市覆蓋網址上的 city 參數。不覆蓋的話
+    // /city/花蓮縣?city=臺東縣 會是標題寫花蓮縣而清單是台東縣的矛盾頁面。
+    filters:
+      lockedCity === null ? fromUrl.filters : { ...fromUrl.filters, cities: [lockedCity] },
     map: null,
   }
 
@@ -121,7 +132,7 @@ export function start(root: HTMLElement): void {
         {
           cityCounts: state.meta.cityCounts,
           townCounts: state.meta.townCounts,
-          lockedCity: null,
+          lockedCity,
         },
         (next: FilterState) => {
           state.filters = next

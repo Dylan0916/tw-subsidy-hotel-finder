@@ -1,7 +1,18 @@
 ---
+import ExploreApp from '@/src/components/explore/ExploreApp.astro'
 import HotelSummary from '@/src/components/HotelSummary.astro'
 import type { HotelDetail } from '@/lib/types'
 
+/**
+ * 縣市頁的內容。
+ *
+ * 卡片清單放進島嶼的 slot：它是沒有 JavaScript 時的內容，也是 SEO 的內容
+ * （上游 spec §5 把縣市頁定位為 SEO 入口，空殼容器會讓那個定位不成立）。
+ * 島嶼準備好之後把整個清單容器換掉。
+ *
+ * 零家的縣市（目前是雲林縣）不掛島嶼：沒有旅宿可以顯示在地圖上，掛一張空地圖
+ * 只會讓使用者以為載入失敗。
+ */
 type Props = { city: string; hotels: readonly HotelDetail[] }
 
 const { city, hotels } = Astro.props
@@ -26,13 +37,15 @@ const isEmpty = hotels.length === 0
       <h1>
         {city}（{hotels.length.toLocaleString('zh-TW')} 家）
       </h1>
-      <ul>
-        {hotels.map((hotel) => (
-          <li>
-            <HotelSummary hotel={hotel} />
-          </li>
-        ))}
-      </ul>
+      <ExploreApp city={city}>
+        <ul>
+          {hotels.map((hotel) => (
+            <li>
+              <HotelSummary hotel={hotel} />
+            </li>
+          ))}
+        </ul>
+      </ExploreApp>
       <p>
         <a href="/">回到全台地圖</a>
       </p>
