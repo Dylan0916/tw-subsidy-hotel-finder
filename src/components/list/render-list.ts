@@ -29,19 +29,25 @@ const MAX_RENDERED_CARDS = 60
 
 const THUMBNAIL_SIZE = 104
 
+function buildPlaceholder(card: CardView): HTMLElement {
+  const placeholder = document.createElement('div')
+  placeholder.className = 'card-thumb-empty'
+  placeholder.setAttribute('aria-hidden', 'true')
+
+  const icon = document.createElement('span')
+  icon.textContent = card.fallbackIcon
+  placeholder.append(icon)
+
+  return placeholder
+}
+
 function buildThumbnail(card: CardView): HTMLElement {
   if (card.thumbnail === null) {
-    const placeholder = document.createElement('div')
-    placeholder.setAttribute('aria-hidden', 'true')
-
-    const icon = document.createElement('span')
-    icon.textContent = card.fallbackIcon
-    placeholder.append(icon)
-
-    return placeholder
+    return buildPlaceholder(card)
   }
 
   const image = document.createElement('img')
+  image.className = 'card-thumb'
   image.src = card.thumbnail
   image.alt = card.name
   image.width = THUMBNAIL_SIZE
@@ -51,14 +57,7 @@ function buildThumbnail(card: CardView): HTMLElement {
   // 照片是外連政府伺服器，載入失敗時換成替代圖示（上游 spec §11）。
   // 換掉整個節點而不是只改 src，這樣版面不會留一個破圖框。
   image.addEventListener('error', () => {
-    const placeholder = document.createElement('div')
-    placeholder.setAttribute('aria-hidden', 'true')
-
-    const icon = document.createElement('span')
-    icon.textContent = card.fallbackIcon
-    placeholder.append(icon)
-
-    image.replaceWith(placeholder)
+    image.replaceWith(buildPlaceholder(card))
   })
 
   return image
@@ -68,12 +67,18 @@ function buildCard(source: CardSource, handlers: ListHandlers): HTMLElement {
   const card = toCardView(source)
 
   const article = document.createElement('article')
+  article.className = 'card'
   article.dataset.hotelId = card.id
   article.append(buildThumbnail(card))
 
   const body = document.createElement('div')
+  body.className = 'card-body'
 
+  // 這裡用 h3 而不是 h2（伺服器端的 HotelSummary 用 h2）：島嶼的卡片位於
+  // 「地圖範圍內 N 家」那段之下，層級比縣市頁的卡片深一層。class 相同，
+  // 標題層級不同，這是刻意的。
   const heading = document.createElement('h3')
+  heading.className = 'card-title'
   const link = document.createElement('a')
   link.href = card.href
   link.textContent = card.name
@@ -81,26 +86,41 @@ function buildCard(source: CardSource, handlers: ListHandlers): HTMLElement {
   body.append(heading)
 
   const meta = document.createElement('p')
+  meta.className = 'card-meta'
   meta.textContent = card.meta
   body.append(meta)
 
   if (card.promoLabel !== null) {
     const promo = document.createElement('p')
+    promo.className = 'card-promo'
     promo.textContent = card.promoLabel
     body.append(promo)
   }
 
+  // 設施用 <ul> 加多個 <li class="badge">，與 HotelSummary.astro 的結構
+  // 逐字相同。用清單而不是一堆 <span>：這是一組同類項目，清單語意讓螢幕
+  // 閱讀器能報出共幾項。
   if (card.facilityTags.length > 0) {
-    const facilities = document.createElement('p')
-    facilities.textContent = card.facilityTags.join('、')
+    const facilities = document.createElement('ul')
+    facilities.className = 'card-facilities'
+
+    for (const facility of card.facilityTags) {
+      const item = document.createElement('li')
+      item.className = 'badge'
+      item.textContent = facility
+      facilities.append(item)
+    }
+
     body.append(facilities)
   }
 
   const price = document.createElement('p')
+  price.className = 'card-price'
   price.textContent = card.priceLabel
   body.append(price)
 
   const official = document.createElement('a')
+  official.className = 'card-official'
   official.href = OFFICIAL_URL
   official.target = '_blank'
   official.rel = 'noopener noreferrer'
@@ -122,6 +142,7 @@ function buildCard(source: CardSource, handlers: ListHandlers): HTMLElement {
 
 function buildCountLine(view: ExploreView): HTMLElement {
   const line = document.createElement('p')
+  line.className = 'card-meta'
   const shown = Math.min(view.inView.length, MAX_RENDERED_CARDS)
 
   const parts = [
@@ -148,6 +169,7 @@ function buildCountLine(view: ExploreView): HTMLElement {
 
 function buildEmptyState(): HTMLElement {
   const wrapper = document.createElement('div')
+  wrapper.className = 'card'
 
   const heading = document.createElement('p')
   heading.textContent = '這個範圍與條件下沒有符合的旅宿。'
@@ -171,10 +193,12 @@ function buildWithoutCoordinatesSection(
   const section = document.createElement('section')
 
   const heading = document.createElement('h2')
+  heading.className = 'card-title'
   heading.textContent = `另有 ${view.withoutCoordinates.length.toLocaleString('zh-TW')} 家不在地圖上`
   section.append(heading)
 
   const reason = document.createElement('p')
+  reason.className = 'card-meta'
   reason.textContent =
     '這幾家在觀光署的旅宿登記資料中查不到座標，所以不會出現在地圖上，但它們確實參與活動。'
   section.append(reason)
@@ -226,8 +250,10 @@ export function focusCard(container: HTMLElement, id: string): void {
 
   card.scrollIntoView({ behavior: 'smooth', block: 'center' })
   card.setAttribute('data-focused', 'true')
+  card.classList.add('focused-card')
 
   window.setTimeout(() => {
     card.removeAttribute('data-focused')
+    card.classList.remove('focused-card')
   }, 2000)
 }

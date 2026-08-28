@@ -19,29 +19,44 @@ const { hotel } = Astro.props
 const card = toCardView(hotelToCardSource(hotel))
 ---
 
-<article>
+<article class="card">
   {
     card.thumbnail !== null ? (
-      <img src={card.thumbnail} alt={card.name} width={104} height={104} loading="lazy" />
+      <img
+        class="card-thumb"
+        src={card.thumbnail}
+        alt={card.name}
+        width={104}
+        height={104}
+        loading="lazy"
+      />
     ) : (
-      <div aria-hidden="true">
+      <div class="card-thumb-empty" aria-hidden="true">
         <span>{card.fallbackIcon}</span>
         <span>{hotel.town}</span>
       </div>
     )
   }
 
-  <div>
+  <div class="card-body">
     {/* 這裡用 h2 是因為卡片預期直接位於頁面 h1 之下（例如 CityHotels 的
         縣市標題）。若之後把這個元件放進更深的區段（例如卡片牆裡再分類），
         要重新檢視這個階層假設，不能照抄 h2。 */}
-    <h2>
+    <h2 class="card-title">
       <a href={card.href}>{card.name}</a>
     </h2>
-    <p>{card.meta}</p>
-    {card.promoLabel !== null && <p>{card.promoLabel}</p>}
-    {card.facilityTags.length > 0 && <p>{card.facilityTags.join('、')}</p>}
-    <p>{card.priceLabel}</p>
+    <p class="card-meta">{card.meta}</p>
+    {card.promoLabel !== null && <p class="card-promo">{card.promoLabel}</p>}
+    {
+      card.facilityTags.length > 0 && (
+        <ul class="card-facilities">
+          {card.facilityTags.map((facility) => (
+            <li class="badge">{facility}</li>
+          ))}
+        </ul>
+      )
+    }
+    <p class="card-price">{card.priceLabel}</p>
     <CompactOfficialLink name={card.name} />
   </div>
 </article>
