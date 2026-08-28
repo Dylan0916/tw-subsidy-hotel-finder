@@ -1,5 +1,5 @@
 {
-  "name": "tw-accommodation",
+  "name": "tw-subsidy-hotel-finder",
   "module": "index.ts",
   "type": "module",
   "private": true,

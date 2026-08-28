@@ -28,7 +28,7 @@ const KINDS: readonly Kind[] = ['hotel', 'bnb']
 // 因此這裡改用英文描述。這個限制曾經造成三次實跑才發現的問題，
 // 見 crawl.test.ts 的 ASCII 斷言測試。
 export const USER_AGENT =
-  "tw-accommodation-subsidy-finder/1.0 (unofficial aggregator of the Tourism Administration's published subsidy-hotel participation list; runs once per day; reads public pages only)"
+  "tw-subsidy-hotel-finder/1.0 (unofficial aggregator of the Tourism Administration's published subsidy-hotel participation list; runs once per day; reads public pages only)"
 
 export type Fetcher = (url: string, body: URLSearchParams) => Promise<string>
 

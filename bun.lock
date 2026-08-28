@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "tw-accommodation",
+      "name": "tw-subsidy-hotel-finder",
       "dependencies": {
         "@tailwindcss/vite": "^4.3.3",
         "astro": "^7.2.8",
