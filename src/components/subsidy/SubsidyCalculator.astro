@@ -37,60 +37,53 @@ const offshoreNight2 = (WEEKDAY_CAPS_OFFSHORE[1] ?? 0).toLocaleString('zh-TW')
 const birthdayCap = BIRTHDAY_CAP.toLocaleString('zh-TW')
 ---
 
-<section data-subsidy-calculator>
+<section data-subsidy-calculator class="card" style="display: block;">
   <h2>折抵試算</h2>
 
-  <form data-calc-form>
-    <p>
-      <label>
-        入住日
-        <input type="date" name="checkIn" />
-      </label>
-    </p>
-    <p>
-      <label>
-        退房日
-        <input type="date" name="checkOut" />
-      </label>
-    </p>
-    <p>
-      <label>
-        每晚房價（元）
-        <input
-          type="number"
-          name="nightlyRate"
-          min="1"
-          step="1"
-          inputmode="numeric"
-          value={prefilledRate}
-        />
-      </label>
-    </p>
-    <fieldset>
-      <legend>地區</legend>
-      <label>
+  <form data-calc-form style="display: flex; flex-direction: column; gap: 0.75rem;">
+    <label class="field">
+      <span>入住日</span>
+      <input class="field-input" type="date" name="checkIn" />
+    </label>
+    <label class="field">
+      <span>退房日</span>
+      <input class="field-input" type="date" name="checkOut" />
+    </label>
+    <label class="field">
+      <span>每晚房價（元）</span>
+      <input
+        class="field-input"
+        type="number"
+        name="nightlyRate"
+        min="1"
+        step="1"
+        inputmode="numeric"
+        value={prefilledRate}
+      />
+    </label>
+    <fieldset class="filter-group">
+      <legend class="filter-legend">地區</legend>
+      <label class="check">
         <input type="radio" name="isOffshore" value="0" checked={!isOffshore} />
-        一般地區
+        <span class="check-label">一般地區</span>
       </label>
-      <label>
+      <label class="check">
         <input type="radio" name="isOffshore" value="1" checked={isOffshore} />
-        離島
+        <span class="check-label">離島</span>
       </label>
     </fieldset>
-    <p>
-      <label>
-        <input type="checkbox" name="hasBirthdayVoucher" />
-        我有生日券（需中籤）
-      </label>
-    </p>
+    <label class="check">
+      <input type="checkbox" name="hasBirthdayVoucher" />
+      <span class="check-label">我有生日券（需中籤）</span>
+    </label>
   </form>
 
-  <output data-calc-output aria-live="polite">
+  <output data-calc-output aria-live="polite" class="prose" style="display: block; margin-top: 1rem;">
     <p>請選擇入住日與退房日，並填入每晚房價。</p>
   </output>
 
   <noscript>
-    <p>
+    <p class="card-meta">
       {`試算需要 JavaScript。平日住宿獎助活動期間 ${formatWindow(WEEKDAY_WINDOW)}，一般地區第 1 晚最多折 ${generalNight1} 元、第 2 晚最多折 ${generalNight2} 元，離島為 ${offshoreNight1} 元與 ${offshoreNight2} 元。生日券獎助活動期間 ${formatWindow(BIRTHDAY_WINDOW)}，每人限一晚、最多折 ${birthdayCap} 元。`}
     </p>
   </noscript>
@@ -120,12 +113,14 @@ const birthdayCap = BIRTHDAY_CAP.toLocaleString('zh-TW')
   function renderNodes(view: CalculatorView): Node[] {
     if (view.kind !== 'result') {
       const paragraph = document.createElement('p')
+      paragraph.className = 'card-meta'
       paragraph.textContent = view.message
 
       return [paragraph]
     }
 
     const headline = document.createElement('p')
+    headline.className = 'card-price'
     headline.textContent = view.headline
 
     const list = document.createElement('ul')
@@ -137,6 +132,7 @@ const birthdayCap = BIRTHDAY_CAP.toLocaleString('zh-TW')
     }
 
     const note = document.createElement('p')
+    note.className = 'card-meta'
     note.textContent = view.note
 
     return [headline, list, note]

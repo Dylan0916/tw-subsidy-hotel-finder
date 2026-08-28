@@ -18,27 +18,36 @@ const hasPrice = hotel.priceLow !== null && hotel.priceLow > 0
 const missingCoords = hotel.lat === null || hotel.lng === null
 ---
 
-<main>
+<div class="prose">
   <h1>{hotel.name}</h1>
-  <p>
+  <p class="card-meta">
     {kindLabel(hotel.kind)} · {hotel.city}{hotel.town}{hotel.isOffshore ? ' · 離島' : ''}
   </p>
-  <p>{hotel.address}</p>
+  <p class="card-meta">{hotel.address}</p>
 
   {
     hasPhotos && (
       <section>
         <h2>照片</h2>
-        {hotel.images.map((src) => (
-          <img src={src} alt={hotel.name} width={400} height={300} />
-        ))}
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
+          {hotel.images.map((src) => (
+            <img
+              src={src}
+              alt={hotel.name}
+              width={400}
+              height={300}
+              loading="lazy"
+              style="width: 100%; height: auto; border-radius: 0.5rem;"
+            />
+          ))}
+        </div>
       </section>
     )
   }
 
   <section>
     <h2>聯絡方式</h2>
-    <ul>
+    <ul style="display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0; list-style: none; margin: 0 0 0.5rem;">
       {hotel.tel.map((number) => (
         <li>
           <a href={`tel:${number.replace(/[^0-9+]/gu, '')}`}>{number}</a>
@@ -60,12 +69,12 @@ const missingCoords = hotel.lat === null || hotel.lng === null
     <h2>房價</h2>
     {
       hasPrice ? (
-        <p>公告最低房價 {hotel.priceLow!.toLocaleString('zh-TW')} 元起</p>
+        <p class="card-price">公告最低房價 {hotel.priceLow!.toLocaleString('zh-TW')} 元起</p>
       ) : (
         <p>房價未公告</p>
       )
     }
-    <p>以公告最低房價估算，實際房價依旅宿公告為準。</p>
+    <p class="card-meta">以公告最低房價估算，實際房價依旅宿公告為準。</p>
   </section>
 
   <SubsidyCalculator rate={hotel.priceLow} isOffshore={hotel.isOffshore} />
@@ -74,9 +83,9 @@ const missingCoords = hotel.lat === null || hotel.lng === null
     hasFacilities && (
       <section>
         <h2>設施</h2>
-        <ul>
+        <ul style="display: flex; flex-wrap: wrap; gap: 0.375rem; padding: 0; list-style: none; margin: 0;">
           {hotel.facilities.map((facility) => (
-            <li>{facility}</li>
+            <li class="badge">{facility}</li>
           ))}
         </ul>
       </section>
@@ -96,4 +105,4 @@ const missingCoords = hotel.lat === null || hotel.lng === null
   }
 
   <OfficialLink name={hotel.name} />
-</main>
+</div>

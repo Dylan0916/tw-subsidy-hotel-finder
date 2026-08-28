@@ -23,5 +23,9 @@ const { hotel } = Astro.props
 ---
 
 <BaseLayout>
-  <HotelDetail hotel={hotel} />
+  <main class="page-main">
+    <div class="container-detail">
+      <HotelDetail hotel={hotel} />
+    </div>
+  </main>
 </BaseLayout>

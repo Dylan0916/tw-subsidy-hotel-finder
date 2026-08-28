@@ -13,10 +13,10 @@ const shouldRender = hasRealPromo(promoRaw)
 
 {
   shouldRender && (
-    <section>
+    <section class="prose">
       <h2>加碼優惠</h2>
-      <p>以下為業者自行填寫的原文。標籤為自動整理，僅供參考，實際內容以旅宿公告為準。</p>
-      <p style="white-space: pre-wrap">{promoRaw}</p>
+      <p class="card-meta">以下為業者自行填寫的原文。標籤為自動整理，僅供參考，實際內容以旅宿公告為準。</p>
+      <p class="card" style="white-space: pre-wrap; display: block;">{promoRaw}</p>
     </section>
   )
 }
